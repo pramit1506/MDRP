@@ -1,4 +1,5 @@
 import { UserProfile } from "@clerk/nextjs";
+import { DemoControls } from "./demo-controls";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -14,7 +15,9 @@ export default function ProfilePage() {
           Manage your account, email, and security settings.
         </p>
       </div>
+      <DemoControls />
       <UserProfile
+        routing="hash"
         appearance={{
           elements: {
             rootBox: "w-full",

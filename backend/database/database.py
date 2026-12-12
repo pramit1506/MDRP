@@ -13,7 +13,8 @@ def init_db(database_url: str = None):
     if url.startswith("sqlite"):
         engine = create_engine(url)
     else:
-        engine = create_engine(url, pool_size=5, max_overflow=10)
+        engine = create_engine(url, pool_size=3, max_overflow=2, pool_pre_ping=True,
+                               hide_parameters=True)
     session_factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     SessionLocal = scoped_session(session_factory)
 

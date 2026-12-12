@@ -1,21 +1,19 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   Heart, Brain, Activity, CheckCircle2, AlertTriangle, AlertCircle,
-  Info, ArrowLeft, Printer, TrendingUp, TrendingDown, Minus, BarChart2, Download, Loader2
+  Info, ArrowLeft, TrendingUp, TrendingDown, Minus, BarChart2, Download, Loader2
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
 import type { HistoryDetail, PredictionResponse, ShapContribution, ExplainabilityResult } from "@/types";
-import { getRiskLevel, getRiskLabel, getRiskBgColor } from "@/types";
-import { formatFieldName } from "@/lib/utils";
+import { getRiskLevel, getRiskBgColor } from "@/types";
+import { useLanguage } from "@/providers/language-provider";
 import { AIHealthSuggestions } from "./ai-health-suggestions";
 import { WhatIfSimulator } from "./what-if-simulator";
 import {
@@ -47,6 +45,7 @@ function RiskGauge({
   icon: React.ElementType;
   color: string;
 }) {
+  const { formatRiskLabel } = useLanguage();
   const level = getRiskLevel(score);
   const data = [{ name: label, value: score, fill: color }];
 
@@ -81,7 +80,7 @@ function RiskGauge({
             <Badge
               className={`mt-2 ${getRiskBgColor(level)}`}
             >
-              {getRiskLabel(level)}
+              {formatRiskLabel(level)}
             </Badge>
           </div>
         </CardContent>
@@ -101,10 +100,11 @@ function ScoreBreakdown({
     kidney: { ml: number; clinical: number };
   };
 }) {
+  const { t } = useLanguage();
   const data = [
-    { name: "Heart", ml: scoresDetail.heart.ml, clinical: scoresDetail.heart.clinical },
-    { name: "Diabetes", ml: scoresDetail.diabetes.ml, clinical: scoresDetail.diabetes.clinical },
-    { name: "Kidney", ml: scoresDetail.kidney.ml, clinical: scoresDetail.kidney.clinical },
+    { name: t("predictionResult.heartRisk"), ml: scoresDetail.heart.ml, clinical: scoresDetail.heart.clinical },
+    { name: t("predictionResult.diabetesRisk"), ml: scoresDetail.diabetes.ml, clinical: scoresDetail.diabetes.clinical },
+    { name: t("predictionResult.kidneyRisk"), ml: scoresDetail.kidney.ml, clinical: scoresDetail.kidney.clinical },
   ];
 
   return (
@@ -112,10 +112,10 @@ function ScoreBreakdown({
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
           <BarChart2 className="h-5 w-5 text-blue-600" />
-          ML vs Clinical Score Breakdown
+          {t("predictionResult.scoreBreakdownTitle")}
         </CardTitle>
         <CardDescription>
-          Final risk = 40% ML prediction + 60% clinical scoring
+          {t("predictionResult.scoreBreakdownSubtitle")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -127,7 +127,7 @@ function ScoreBreakdown({
             <Tooltip
               formatter={(v, name) => [
                 `${Number(v).toFixed(1)}%`,
-                name === "ml" ? "ML Prediction" : "Clinical Score",
+                name === "ml" ? t("predictionResult.mlModel") : t("predictionResult.clinicalScore"),
               ]}
               contentStyle={{
                 background: "hsl(var(--popover))",
@@ -135,8 +135,8 @@ function ScoreBreakdown({
                 borderRadius: "12px",
               }}
             />
-            <Bar dataKey="ml" name="ML Prediction" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="clinical" name="Clinical Score" fill="#10b981" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="ml" name={t("predictionResult.mlModel")} fill="#3b82f6" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="clinical" name={t("predictionResult.clinicalScore")} fill="#10b981" radius={[4, 4, 0, 0]} />
             <Legend />
           </BarChart>
         </ResponsiveContainer>
@@ -145,19 +145,7 @@ function ScoreBreakdown({
   );
 }
 
-// ─── Real SHAP Feature Importance ─────────────────────────────────────────────
-
-const FEATURE_LABELS: Record<string, string> = {
-  age: "Age", glucose: "Fasting Glucose", hba1c: "HbA1c", bmi: "BMI",
-  trestbps: "Systolic BP", bloodpressure: "Diastolic BP", chol: "Cholesterol",
-  ldl: "LDL", hdl: "HDL", triglycerides: "Triglycerides", sc: "Creatinine",
-  bu: "Blood Urea", egfr: "eGFR", sod: "Sodium", pot: "Potassium",
-  htn: "Hypertension", dm: "Diabetes", cad: "CAD", pe: "Pedal Edema",
-  ane: "Anemia", appet: "Appetite", cp: "Chest Pain", thalach: "Max Heart Rate",
-  exang: "Exercise Angina", oldpeak: "ST Depression", fbs: "Fasting BS",
-  ca: "Major Vessels", thal: "Thalassemia", skin: "Skin Thickness",
-  insulin: "Insulin", preg: "Pregnancies", dpf: "DPF", sex: "Sex",
-};
+// ─── SHAP Feature Importance ──────────────────────────────────────────────────
 
 function SHAPContributionBar({ item }: { item: { name: string; value: number; contribution: number } }) {
   const maxBar = 100;
@@ -206,25 +194,23 @@ function FeatureContributions({
   explainability?: ExplainabilityResult;
   inputsUsed?: Record<string, number>;
 }) {
-  // Try to get real SHAP data first
+  const { t, formatFieldNameLocalized } = useLanguage();
   const hasRealShap = explainability?.feature_importance && Object.keys(explainability.feature_importance).length > 0;
 
   if (hasRealShap) {
-    // Aggregate top features across all diseases
     const allContribs: Array<{ name: string; value: number; contribution: number; disease: string }> = [];
     const diseases = ["heart", "diabetes", "kidney"];
     for (const disease of diseases) {
       const feats = explainability!.feature_importance![disease] || [];
       feats.slice(0, 5).forEach((f: ShapContribution) => {
         allContribs.push({
-          name: FEATURE_LABELS[f.feature] || f.feature,
+          name: formatFieldNameLocalized(f.feature),
           value: f.value,
           contribution: f.contribution,
           disease,
         });
       });
     }
-    // Deduplicate by feature name, keeping highest absolute contribution
     const seen = new Map<string, typeof allContribs[0]>();
     for (const c of allContribs) {
       const existing = seen.get(c.name);
@@ -234,7 +220,6 @@ function FeatureContributions({
     }
     const top = Array.from(seen.values()).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution)).slice(0, 8);
 
-    // Per-disease SHAP summaries
     const summaries = explainability!.explanation_summary || {};
 
     return (
@@ -242,21 +227,23 @@ function FeatureContributions({
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <TrendingUp className="h-5 w-5 text-blue-600" />
-            SHAP Feature Importance (Real ML Explanations)
+            {t("predictionResult.shapTitle")}
           </CardTitle>
-          <CardDescription>Actual SHAP values computed per prediction — positive = increases risk</CardDescription>
+          <CardDescription>{t("predictionResult.shapSubtitle")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-3">
             {top.map((item) => <SHAPContributionBar key={item.name} item={item} />)}
             <div className="flex justify-between text-xs text-muted-foreground pt-2 border-t border-border">
-              <span>← Decreases risk</span>
-              <span>Increases risk →</span>
+              <span>← {t("predictionResult.decreasesRisk")}</span>
+              <span>{t("predictionResult.increasesRisk")} →</span>
             </div>
           </div>
           {(summaries.heart || summaries.diabetes || summaries.kidney) && (
             <div className="space-y-2 pt-2 border-t border-border">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">AI Summary</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                {t("predictionResult.riskSummary")}
+              </p>
               {["heart", "diabetes", "kidney"].map((d) => summaries[d] && (
                 <p key={d} className="text-xs text-muted-foreground">
                   <span className="font-medium capitalize text-foreground">{d}: </span>{summaries[d]}
@@ -269,37 +256,32 @@ function FeatureContributions({
     );
   }
 
-  // Fallback: heuristic visualization if no SHAP data
+  // Fallback heuristic visualization
   const contributions = [
-    { name: "HbA1c", value: inputsUsed?.hba1c ?? 0, contribution: inputsUsed?.hba1c ? (inputsUsed.hba1c > 6.5 ? 0.082 : inputsUsed.hba1c > 5.7 ? 0.041 : -0.032) : 0, provided: !!inputsUsed?.hba1c },
-    { name: "Fasting Glucose", value: inputsUsed?.glucose ?? 0, contribution: inputsUsed?.glucose ? (inputsUsed.glucose > 126 ? 0.071 : inputsUsed.glucose > 100 ? 0.035 : -0.028) : 0, provided: !!inputsUsed?.glucose },
-    { name: "BMI", value: inputsUsed?.bmi ?? 0, contribution: inputsUsed?.bmi ? (inputsUsed.bmi > 30 ? 0.063 : inputsUsed.bmi > 25 ? 0.028 : -0.025) : 0, provided: !!inputsUsed?.bmi },
-    { name: "Creatinine", value: inputsUsed?.sc ?? 0, contribution: inputsUsed?.sc ? (inputsUsed.sc > 1.2 ? 0.067 : inputsUsed.sc > 0.9 ? 0.024 : -0.021) : 0, provided: !!inputsUsed?.sc },
-    { name: "eGFR", value: inputsUsed?.egfr ?? 0, contribution: inputsUsed?.egfr ? (inputsUsed.egfr < 60 ? 0.073 : inputsUsed.egfr < 90 ? 0.021 : -0.031) : 0, provided: !!inputsUsed?.egfr },
+    { name: formatFieldNameLocalized("hba1c"), value: inputsUsed?.hba1c ?? 0, contribution: inputsUsed?.hba1c ? (inputsUsed.hba1c > 6.5 ? 0.082 : inputsUsed.hba1c > 5.7 ? 0.041 : -0.032) : 0, provided: !!inputsUsed?.hba1c },
+    { name: formatFieldNameLocalized("glucose"), value: inputsUsed?.glucose ?? 0, contribution: inputsUsed?.glucose ? (inputsUsed.glucose > 126 ? 0.071 : inputsUsed.glucose > 100 ? 0.035 : -0.028) : 0, provided: !!inputsUsed?.glucose },
+    { name: formatFieldNameLocalized("bmi"), value: inputsUsed?.bmi ?? 0, contribution: inputsUsed?.bmi ? (inputsUsed.bmi > 30 ? 0.063 : inputsUsed.bmi > 25 ? 0.028 : -0.025) : 0, provided: !!inputsUsed?.bmi },
+    { name: formatFieldNameLocalized("sc"), value: inputsUsed?.sc ?? 0, contribution: inputsUsed?.sc ? (inputsUsed.sc > 1.2 ? 0.067 : inputsUsed.sc > 0.9 ? 0.024 : -0.021) : 0, provided: !!inputsUsed?.sc },
+    { name: formatFieldNameLocalized("egfr"), value: inputsUsed?.egfr ?? 0, contribution: inputsUsed?.egfr ? (inputsUsed.egfr < 60 ? 0.073 : inputsUsed.egfr < 90 ? 0.021 : -0.031) : 0, provided: !!inputsUsed?.egfr },
   ].filter(c => c.provided && c.contribution !== 0).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
 
-  if (contributions.length === 0) return (
-    <Card>
-      <CardHeader><CardTitle className="text-base">SHAP Feature Contributions</CardTitle></CardHeader>
-      <CardContent><p className="text-muted-foreground text-sm">Provide more health data to see which factors influenced your risk score.</p></CardContent>
-    </Card>
-  );
+  if (contributions.length === 0) return null;
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
           <TrendingUp className="h-5 w-5 text-blue-600" />
-          Feature Contributions
+          {t("predictionResult.shapTitle")}
         </CardTitle>
-        <CardDescription>Positive values increase risk, negative values reduce risk</CardDescription>
+        <CardDescription>{t("predictionResult.shapSubtitle")}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="space-y-3">
           {contributions.map((item) => <SHAPContributionBar key={item.name} item={item} />)}
           <div className="flex justify-between text-xs text-muted-foreground mt-2 pt-2 border-t border-border">
-            <span>← Reduces risk</span>
-            <span>Increases risk →</span>
+            <span>← {t("predictionResult.decreasesRisk")}</span>
+            <span>{t("predictionResult.increasesRisk")} →</span>
           </div>
         </div>
       </CardContent>
@@ -310,19 +292,69 @@ function FeatureContributions({
 // ─── Recommendations ──────────────────────────────────────────────────────────
 
 function Recommendations({ heart, diabetes, kidney }: { heart: number; diabetes: number; kidney: number }) {
+  const { language, t } = useLanguage();
+  const isHi = language === "hi";
   const recs: Array<{ type: "danger" | "warning" | "success" | "info"; title: string; text: string }> = [];
 
-  if (heart > 50) recs.push({ type: "danger", title: "Cardiology Consultation Advised", text: "Your heart disease risk is elevated. Consider scheduling a cardiology assessment and an ECG." });
-  else if (heart > 30) recs.push({ type: "warning", title: "Monitor Heart Health", text: "Monitor blood pressure and cholesterol. Exercise regularly and reduce saturated fat intake." });
-  else recs.push({ type: "success", title: "Heart Risk is Low", text: "Maintain a heart-healthy lifestyle with regular exercise and a balanced diet." });
+  if (heart > 50) {
+    recs.push({
+      type: "danger",
+      title: isHi ? "हृदय रोग विशेषज्ञ से परामर्श आवश्यक" : "Cardiology Consultation Advised",
+      text: isHi ? "आपका हृदय रोग जोखिम बढ़ा हुआ है। ईसीजी व कार्डियोलॉजी मूल्यांकन कराने पर विचार करें।" : "Your heart disease risk is elevated. Consider scheduling a cardiology assessment and an ECG.",
+    });
+  } else if (heart > 30) {
+    recs.push({
+      type: "warning",
+      title: isHi ? "हृदय स्वास्थ्य की निगरानी रखें" : "Monitor Heart Health",
+      text: isHi ? "रक्तचाप और कोलेस्ट्रॉल की नियमित जांच करें। वसायुक्त भोजन कम करें।" : "Monitor blood pressure and cholesterol. Exercise regularly and reduce saturated fat intake.",
+    });
+  } else {
+    recs.push({
+      type: "success",
+      title: isHi ? "हृदय रोग जोखिम कम है" : "Heart Risk is Low",
+      text: isHi ? "संतुलित आहार व नियमित व्यायाम के साथ हृदय-स्वस्थ जीवनशैली बनाए रखें।" : "Maintain a heart-healthy lifestyle with regular exercise and a balanced diet.",
+    });
+  }
 
-  if (diabetes > 50) recs.push({ type: "danger", title: "Diabetes Screening Recommended", text: "Your diabetes risk is high. Please consult a physician for an oral glucose tolerance test (OGTT)." });
-  else if (diabetes > 30) recs.push({ type: "warning", title: "Prediabetes Risk Detected", text: "Consider lifestyle modifications. Reduce refined carbohydrates and increase physical activity." });
-  else recs.push({ type: "success", title: "Diabetes Risk is Well-Controlled", text: "Continue maintaining healthy blood sugar levels through diet and exercise." });
+  if (diabetes > 50) {
+    recs.push({
+      type: "danger",
+      title: isHi ? "मधुमेह जांच की सिफारिश" : "Diabetes Screening Recommended",
+      text: isHi ? "मधुमेह जोखिम उच्च है। विस्तृत जांच (OGTT/HbA1c) हेतु चिकित्सक से मिलें।" : "Your diabetes risk is high. Please consult a physician for an oral glucose tolerance test (OGTT).",
+    });
+  } else if (diabetes > 30) {
+    recs.push({
+      type: "warning",
+      title: isHi ? "प्री-डायबिटीज जोखिम पाया गया" : "Prediabetes Risk Detected",
+      text: isHi ? "रिफाइंड कार्ब्स व चीनी कम करें और शारीरिक सक्रियता बढ़ाएं।" : "Consider lifestyle modifications. Reduce refined carbohydrates and increase physical activity.",
+    });
+  } else {
+    recs.push({
+      type: "success",
+      title: isHi ? "मधुमेह जोखिम नियंत्रित है" : "Diabetes Risk is Well-Controlled",
+      text: isHi ? "स्वस्थ खानपान के जरिए रक्त शर्करा स्तर सामान्य बनाए रखें।" : "Continue maintaining healthy blood sugar levels through diet and exercise.",
+    });
+  }
 
-  if (kidney > 50) recs.push({ type: "danger", title: "Nephrology Referral Recommended", text: "Kidney disease risk is significant. A urinalysis and kidney function panel is strongly advised." });
-  else if (kidney > 30) recs.push({ type: "warning", title: "Monitor Kidney Function", text: "Stay well-hydrated, control blood pressure, and have your creatinine and eGFR checked regularly." });
-  else recs.push({ type: "success", title: "Kidney Health is Good", text: "Maintain adequate hydration and a low-sodium diet to protect kidney function." });
+  if (kidney > 50) {
+    recs.push({
+      type: "danger",
+      title: isHi ? "गुर्दा रोग विशेषज्ञ परामर्श की सिफारिश" : "Nephrology Referral Recommended",
+      text: isHi ? "गुर्दा जोखिम अधिक है। मूत्र विश्लेषण व गुर्दा कार्यप्रणाली जांच (KFT) कराएं।" : "Kidney disease risk is significant. A urinalysis and kidney function panel is strongly advised.",
+    });
+  } else if (kidney > 30) {
+    recs.push({
+      type: "warning",
+      title: isHi ? "गुर्दे की कार्यप्रणाली की निगरानी करें" : "Monitor Kidney Function",
+      text: isHi ? "पर्याप्त पानी पिएं, नमक कम करें और क्रिएटिनिन स्तर की नियमित जांच कराएं।" : "Stay well-hydrated, control blood pressure, and have your creatinine and eGFR checked regularly.",
+    });
+  } else {
+    recs.push({
+      type: "success",
+      title: isHi ? "गुर्दा स्वास्थ्य अच्छा है" : "Kidney Health is Good",
+      text: isHi ? "पर्याप्त जलयोजन और संतुलित सोडियम आहार का पालन करते रहें।" : "Maintain adequate hydration and a low-sodium diet to protect kidney function.",
+    });
+  }
 
   const icons = {
     danger: AlertCircle,
@@ -341,8 +373,8 @@ function Recommendations({ heart, diabetes, kidney }: { heart: number; diabetes:
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Medical Recommendations</CardTitle>
-        <CardDescription>Based on your risk scores</CardDescription>
+        <CardTitle className="text-base">{isHi ? "चिकित्सीय सिफारिशें" : "Medical Recommendations"}</CardTitle>
+        <CardDescription>{isHi ? "आपके जोखिम स्कोर पर आधारित" : "Based on your risk scores"}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {recs.map((rec, i) => {
@@ -358,7 +390,7 @@ function Recommendations({ heart, diabetes, kidney }: { heart: number; diabetes:
           );
         })}
         <p className="text-xs text-muted-foreground pt-2">
-          ⚠️ These are algorithmic suggestions for informational purposes only. Always consult a qualified healthcare professional.
+          {t("aiSuggestions.disclaimerText")}
         </p>
       </CardContent>
     </Card>
@@ -368,6 +400,7 @@ function Recommendations({ heart, diabetes, kidney }: { heart: number; diabetes:
 // ─── Health Condition Distribution ───────────────────────────────────────────
 
 function HealthCondition({ healthCondition }: { healthCondition: Record<string, number> }) {
+  const { t } = useLanguage();
   const data = Object.entries(healthCondition)
     .map(([name, value]) => ({ name, value: parseFloat(value.toFixed(1)) }))
     .sort((a, b) => b.value - a.value);
@@ -379,8 +412,8 @@ function HealthCondition({ healthCondition }: { healthCondition: Record<string, 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Health Condition Analysis</CardTitle>
-        <CardDescription>Probability distribution across health states</CardDescription>
+        <CardTitle className="text-base">{t("dashboard.chartConditionTitle")}</CardTitle>
+        <CardDescription>{t("dashboard.chartConditionDesc")}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="grid md:grid-cols-2 gap-6 items-center">
@@ -413,7 +446,6 @@ function HealthCondition({ healthCondition }: { healthCondition: Record<string, 
                   <Progress
                     value={item.value}
                     className="h-1.5 w-20"
-                    indicatorClassName={`bg-[${COLORS[i % COLORS.length]}]`}
                   />
                   <span className="text-sm font-semibold w-10 text-right">{item.value}%</span>
                 </div>
@@ -437,6 +469,7 @@ export function PredictionResultView({
   showBack?: boolean;
   backHref?: string;
 }) {
+  const { t, formatRiskLabel, formatFieldNameLocalized } = useLanguage();
   const heart = result.heart ?? result.heart_risk ?? 0;
   const diabetes = result.diabetes ?? result.diabetes_risk ?? 0;
   const kidney = result.kidney ?? result.kidney_risk ?? 0;
@@ -451,7 +484,7 @@ export function PredictionResultView({
   const explainability = (result as PredictionResponse).explainability;
 
   const [isDownloading, setIsDownloading] = useState(false);
-  const predictionId = (result as any).id || (result as any).prediction_id;
+  const predictionId = (result as { id?: string; prediction_id?: string }).id || (result as { id?: string; prediction_id?: string }).prediction_id;
 
   const handleDownloadPDF = async () => {
     if (!predictionId) {
@@ -487,7 +520,7 @@ export function PredictionResultView({
           <Link href={backHref}>
             <Button variant="ghost" size="sm">
               <ArrowLeft className="h-4 w-4 mr-1" />
-              Back
+              {t("common.back")}
             </Button>
           </Link>
         )}
@@ -504,7 +537,7 @@ export function PredictionResultView({
             ) : (
               <Download className="h-4 w-4" />
             )}
-            Download PDF Report
+            {t("common.exportPdf")}
           </Button>
         </div>
       </div>
@@ -533,19 +566,19 @@ export function PredictionResultView({
                     )}
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold">Overall Health Risk</h2>
+                    <h2 className="text-xl font-bold">{t("predictionResult.compositeRisk")}</h2>
                     <Badge className={`${getRiskBgColor(overallLevel)} mt-0.5`}>
-                      {getRiskLabel(overallLevel)}
+                      {formatRiskLabel(overallLevel)}
                     </Badge>
                   </div>
                 </div>
                 <p className="text-muted-foreground text-sm">
-                  Composite score based on heart (40%), diabetes (35%), and kidney disease (25%) risk.
+                  {t("predictionResult.scoreBreakdownSubtitle")}
                 </p>
               </div>
               <div className="text-center">
                 <div className="text-5xl font-bold">{compositeScore.toFixed(1)}%</div>
-                <div className="text-sm text-muted-foreground mt-1">Composite Risk</div>
+                <div className="text-sm text-muted-foreground mt-1">{t("predictionResult.compositeRisk")}</div>
               </div>
             </div>
           </CardContent>
@@ -554,9 +587,9 @@ export function PredictionResultView({
 
       {/* Three Risk Gauges */}
       <div className="grid md:grid-cols-3 gap-4">
-        <RiskGauge label="Heart Disease" score={heart} icon={Heart} color="#ef4444" />
-        <RiskGauge label="Diabetes" score={diabetes} icon={Brain} color="#f59e0b" />
-        <RiskGauge label="Kidney Disease" score={kidney} icon={Activity} color="#3b82f6" />
+        <RiskGauge label={t("predictionResult.heartRisk")} score={heart} icon={Heart} color="#ef4444" />
+        <RiskGauge label={t("predictionResult.diabetesRisk")} score={diabetes} icon={Brain} color="#f59e0b" />
+        <RiskGauge label={t("predictionResult.kidneyRisk")} score={kidney} icon={Activity} color="#3b82f6" />
       </div>
 
       {/* Defaults Warning */}
@@ -565,11 +598,11 @@ export function PredictionResultView({
           <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
           <div className="text-sm">
             <p className="font-medium text-amber-700 dark:text-amber-400">
-              {usedDefaults.length} fields used safe defaults
+              {usedDefaults.length} {t("predictionResult.usedDefaultsNote")}
             </p>
             <p className="text-muted-foreground mt-0.5">
-              {usedDefaults.slice(0, 5).map(formatFieldName).join(", ")}
-              {usedDefaults.length > 5 && ` and ${usedDefaults.length - 5} more`}
+              {usedDefaults.slice(0, 5).map(formatFieldNameLocalized).join(", ")}
+              {usedDefaults.length > 5 && ` +${usedDefaults.length - 5}`}
             </p>
           </div>
         </div>
@@ -585,7 +618,7 @@ export function PredictionResultView({
 
       {/* Interactive What-If Lifestyle Risk Simulator */}
       <WhatIfSimulator
-        baselineInputs={(inputsUsed || {}) as Record<string, any>}
+        baselineInputs={(inputsUsed || {}) as Record<string, unknown>}
         baselineResults={result}
       />
 

@@ -17,7 +17,6 @@ def clerk_middleware():
         try:
             user = ClerkAuthService.verify_token(token)
             g.user = user
-            logger.info(f"Authentication Success: User {user.user_id}")
         except Exception as e:
             # We don't fail the request here. The @login_required decorator will handle missing/invalid auth.
             logger.debug(f"Middleware JWT verification failed: {e}")

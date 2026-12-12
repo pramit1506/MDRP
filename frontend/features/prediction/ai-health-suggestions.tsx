@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   Sparkles,
   Heart,
@@ -12,20 +12,15 @@ import {
   Stethoscope,
   Moon,
   Target,
-  CheckCircle2,
-  AlertCircle,
-  ChevronDown,
-  ChevronUp,
   ShieldCheck,
-  Zap,
   Info,
   CheckSquare,
   Square,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import type { AISuggestionsResult, LifestyleSuggestion } from "@/types";
+import { useLanguage } from "@/providers/language-provider";
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
   "Diet & Nutrition": Apple,
@@ -46,30 +41,6 @@ function getCategoryIcon(category: string, defaultIconName?: string): React.Elem
   return Activity;
 }
 
-function getPriorityBadge(priority: "High" | "Medium" | "Low") {
-  switch (priority) {
-    case "High":
-      return (
-        <Badge className="bg-red-500/10 text-red-600 border-red-200 dark:border-red-800 dark:text-red-400 text-[11px]">
-          High Priority
-        </Badge>
-      );
-    case "Medium":
-      return (
-        <Badge className="bg-amber-500/10 text-amber-600 border-amber-200 dark:border-amber-800 dark:text-amber-400 text-[11px]">
-          Recommended
-        </Badge>
-      );
-    case "Low":
-    default:
-      return (
-        <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-200 dark:border-emerald-800 dark:text-emerald-400 text-[11px]">
-          Maintenance
-        </Badge>
-      );
-  }
-}
-
 interface AIHealthSuggestionsProps {
   suggestions?: AISuggestionsResult;
   isLoading?: boolean;
@@ -77,7 +48,42 @@ interface AIHealthSuggestionsProps {
 
 export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggestionsProps) {
   const [completedItems, setCompletedItems] = useState<Record<string, boolean>>({});
-  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const { t, language } = useLanguage();
+  const isHi = language === "hi";
+
+  const getPriorityBadge = (priority: "High" | "Medium" | "Low") => {
+    switch (priority) {
+      case "High":
+        return (
+          <Badge className="bg-red-500/10 text-red-600 border-red-200 dark:border-red-800 dark:text-red-400 text-[11px]">
+            {t("aiSuggestions.priorities.high")}
+          </Badge>
+        );
+      case "Medium":
+        return (
+          <Badge className="bg-amber-500/10 text-amber-600 border-amber-200 dark:border-amber-800 dark:text-amber-400 text-[11px]">
+            {t("aiSuggestions.priorities.medium")}
+          </Badge>
+        );
+      case "Low":
+      default:
+        return (
+          <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-200 dark:border-emerald-800 dark:text-emerald-400 text-[11px]">
+            {t("aiSuggestions.priorities.low")}
+          </Badge>
+        );
+    }
+  };
+
+  const getLocalizedCategory = (cat: string) => {
+    if (!isHi) return cat;
+    const lower = cat.toLowerCase();
+    if (lower.includes("diet") || lower.includes("nutrition")) return t("aiSuggestions.categories.diet");
+    if (lower.includes("physical") || lower.includes("exercise") || lower.includes("activity")) return t("aiSuggestions.categories.physical");
+    if (lower.includes("monitor")) return t("aiSuggestions.categories.monitoring");
+    if (lower.includes("habit") || lower.includes("wellness")) return t("aiSuggestions.categories.habits");
+    return cat;
+  };
 
   if (isLoading) {
     return (
@@ -123,17 +129,17 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
               </div>
               <div>
                 <CardTitle className="text-lg flex items-center gap-2">
-                  AI Health Insights & Suggestions
+                  {t("aiSuggestions.title")}
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Personalized improvement strategies tailored to your biomarker & risk profile
+                  {t("aiSuggestions.subtitle")}
                 </CardDescription>
               </div>
             </div>
 
             <Badge variant="outline" className="self-start sm:self-center gap-1.5 py-1 px-2.5 text-xs font-normal border-blue-200 dark:border-blue-800 bg-background/80">
               <Sparkles className="h-3.5 w-3.5 text-blue-500" />
-              {isAiPowered ? "Gemini 2.0 AI" : "Clinical Rule Engine"}
+              {suggestions.generated_by === "openrouter" ? "OpenRouter" : isAiPowered ? t("aiSuggestions.aiBadge") : t("aiSuggestions.clinicalBadge")}
             </Badge>
           </div>
         </CardHeader>
@@ -143,7 +149,7 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
           <div className="p-4 sm:p-5 rounded-xl bg-card border border-border/80 shadow-2xs space-y-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <ShieldCheck className="h-4 w-4 text-blue-600" />
-              <span>Risk Understanding & Assessment Overview</span>
+              <span>{isHi ? "जोखिम समझ एवं अवलोकन सारांश" : "Risk Understanding & Assessment Overview"}</span>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
               {suggestions.summary}
@@ -155,7 +161,7 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
                 {suggestions.risk_breakdown.heart && (
                   <div className="p-3 rounded-lg bg-red-500/5 border border-red-200/40 dark:border-red-900/30 text-xs space-y-1">
                     <div className="font-semibold text-red-600 dark:text-red-400 flex items-center gap-1.5">
-                      <Heart className="h-3.5 w-3.5" /> Heart Risk
+                      <Heart className="h-3.5 w-3.5" /> {t("predictionResult.heartRisk")}
                     </div>
                     <p className="text-muted-foreground leading-normal">
                       {suggestions.risk_breakdown.heart}
@@ -165,7 +171,7 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
                 {suggestions.risk_breakdown.diabetes && (
                   <div className="p-3 rounded-lg bg-amber-500/5 border border-amber-200/40 dark:border-amber-900/30 text-xs space-y-1">
                     <div className="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                      <Activity className="h-3.5 w-3.5" /> Diabetes Risk
+                      <Activity className="h-3.5 w-3.5" /> {t("predictionResult.diabetesRisk")}
                     </div>
                     <p className="text-muted-foreground leading-normal">
                       {suggestions.risk_breakdown.diabetes}
@@ -175,7 +181,7 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
                 {suggestions.risk_breakdown.kidney && (
                   <div className="p-3 rounded-lg bg-blue-500/5 border border-blue-200/40 dark:border-blue-900/30 text-xs space-y-1">
                     <div className="font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
-                      <Brain className="h-3.5 w-3.5" /> Kidney Health
+                      <Brain className="h-3.5 w-3.5" /> {t("predictionResult.kidneyRisk")}
                     </div>
                     <p className="text-muted-foreground leading-normal">
                       {suggestions.risk_breakdown.kidney}
@@ -194,7 +200,7 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
               </div>
               <div className="space-y-0.5">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                  Top Priority Health Action
+                  {t("aiSuggestions.topPriority")}
                 </span>
                 <p className="text-sm font-medium text-foreground leading-snug">
                   {suggestions.top_priority}
@@ -207,13 +213,12 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
           {suggestions.lifestyle_suggestions && suggestions.lifestyle_suggestions.length > 0 && (
             <div className="space-y-3">
               <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Actionable Improvement Plan
+                {t("aiSuggestions.habitChecklist")}
               </div>
 
               <div className="grid md:grid-cols-2 gap-4">
                 {suggestions.lifestyle_suggestions.map((item: LifestyleSuggestion, idx: number) => {
                   const Icon = getCategoryIcon(item.category, item.icon);
-                  const isExpanded = expandedIndex === idx;
 
                   return (
                     <div
@@ -228,7 +233,7 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
                             </div>
                             <div>
                               <span className="text-xs text-muted-foreground font-medium block">
-                                {item.category}
+                                {getLocalizedCategory(item.category)}
                               </span>
                               <h4 className="text-sm font-semibold leading-tight">
                                 {item.title}
@@ -246,7 +251,7 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
                         {item.action_items && item.action_items.length > 0 && (
                           <div className="space-y-1.5 pt-2 border-t border-border/40">
                             <span className="text-[11px] font-semibold text-foreground/80 block mb-1">
-                              Action Items:
+                              {t("aiSuggestions.actionItems")}:
                             </span>
                             {item.action_items.map((action: string, aIdx: number) => {
                               const actionKey = `${idx}-${aIdx}`;
@@ -290,8 +295,7 @@ export function AIHealthSuggestions({ suggestions, isLoading }: AIHealthSuggesti
           <div className="flex items-start gap-2.5 p-3 rounded-lg bg-muted/40 border border-border/40 text-muted-foreground text-xs leading-relaxed">
             <Info className="h-4 w-4 shrink-0 text-muted-foreground mt-0.5" />
             <p>
-              {suggestions.disclaimer ||
-                "These suggestions are AI-generated for general wellness purposes and do not replace formal clinical consultation. Please review with your doctor before implementing major dietary or physical activity changes."}
+              {suggestions.disclaimer || t("aiSuggestions.disclaimerText")}
             </p>
           </div>
         </CardContent>

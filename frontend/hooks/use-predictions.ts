@@ -9,10 +9,10 @@ import type { PredictionInput } from "@/types";
 // ─── History Hooks ────────────────────────────────────────────────────────────
 
 export function useHistory(params: { skip?: number; limit?: number } = {}) {
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
 
   return useQuery({
-    queryKey: ["history", params],
+    queryKey: ["history", userId, params],
     retry: false, // Don't retry on auth failures
     queryFn: async () => {
       const token = await getToken();
@@ -23,10 +23,10 @@ export function useHistory(params: { skip?: number; limit?: number } = {}) {
 }
 
 export function useHistoryDetail(id: string | null) {
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
 
   return useQuery({
-    queryKey: ["history", id],
+    queryKey: ["history", userId, id],
     enabled: !!id,
     retry: false, // Don't retry on auth failures
     queryFn: async () => {
@@ -48,6 +48,8 @@ export function useDeleteHistory() {
       return predictionService.deleteHistory(token, id);
     },
     onSuccess: () => {
+      sessionStorage.removeItem("latest_prediction");
+      queryClient.removeQueries({ queryKey: ["history"], type: "inactive" });
       queryClient.invalidateQueries({ queryKey: ["history"] });
       toast.success("Prediction deleted successfully");
     },

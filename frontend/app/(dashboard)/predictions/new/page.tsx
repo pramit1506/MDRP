@@ -6,11 +6,13 @@ import { PlusCircle, FileText, Loader2 } from "lucide-react";
 import { PredictionForm } from "@/features/prediction/prediction-form";
 import type { ParsedPdfFields } from "@/types";
 import { Badge } from "@/components/ui/badge";
+import { useLanguage } from "@/providers/language-provider";
 
 function PredictionPageContent() {
   const searchParams = useSearchParams();
   const source = searchParams.get("source");
   const [prefillData, setPrefillData] = useState<ParsedPdfFields | null>(null);
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (source === "pdf") {
@@ -32,18 +34,18 @@ function PredictionPageContent() {
       <div>
         <div className="flex items-center gap-2 mb-1 flex-wrap">
           <PlusCircle className="h-5 w-5 text-blue-600" />
-          <h1 className="text-2xl font-bold tracking-tight">New Risk Prediction</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t("predictionForm.title")}</h1>
           {prefillData && (
             <Badge variant="success" className="flex items-center gap-1">
               <FileText className="h-3 w-3" />
-              Pre-filled from PDF
+              {t("predictionForm.prefillBadge")}
             </Badge>
           )}
         </div>
         <p className="text-muted-foreground">
           {prefillData
-            ? "Lab values have been pre-filled from your uploaded PDF. Review and adjust as needed."
-            : "Enter your health data below. All fields are optional — more data means more accurate predictions."}
+            ? t("predictionForm.prefillNote")
+            : t("predictionForm.subtitle")}
         </p>
       </div>
       <PredictionForm prefillData={prefillData ?? undefined} />

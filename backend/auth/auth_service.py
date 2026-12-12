@@ -60,15 +60,18 @@ class ClerkAuthService:
                 token,
                 key=key,
                 algorithms=['RS256'],
-                options={"verify_aud": False, "verify_iss": False}
+                issuer=current_app.config["CLERK_JWT_ISSUER"],
+                options={"require": ["exp", "sub", "sid", "iss"]}
             )
 
+            origin = current_app.config.get("FRONTEND_URL")
+            if origin and payload.get("azp") != origin:
+                raise ValueError("Unexpected application origin")
             user_id = payload.get("sub")
             session_id = payload.get("sid", "")
             roles = payload.get("roles", [])
             metadata = payload.get("metadata", {})
 
-            logger.info(f"JWT verified successfully for user: {user_id}")
             return CurrentUser(
                 user_id=user_id,
                 session_id=session_id,

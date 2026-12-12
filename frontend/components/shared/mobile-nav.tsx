@@ -3,18 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, PlusCircle, History, Upload, User } from "lucide-react";
+import { useLanguage } from "@/providers/language-provider";
 import { cn } from "@/lib/utils";
-
-const navItems = [
-  { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-  { href: "/predictions/new", icon: PlusCircle, label: "Predict" },
-  { href: "/history", icon: History, label: "History" },
-  { href: "/upload", icon: Upload, label: "Upload" },
-  { href: "/profile", icon: User, label: "Profile" },
-];
 
 export function MobileNav() {
   const pathname = usePathname();
+  const { t } = useLanguage();
+
+  const navItems = [
+    { href: "/dashboard", icon: LayoutDashboard, label: t("nav.dashboard") },
+    { href: "/predictions/new", icon: PlusCircle, label: t("nav.newPrediction") },
+    { href: "/history", icon: History, label: t("nav.history") },
+    { href: "/upload", icon: Upload, label: t("nav.uploadPdf") },
+    { href: "/profile", icon: User, label: t("nav.profile") },
+  ];
 
   return (
     <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-border bg-background/80 backdrop-blur-xl">

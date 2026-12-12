@@ -4,7 +4,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { QueryProvider } from "@/providers/query-provider";
 import { Toaster } from "sonner";
-import { GlobalLogger } from "@/components/shared/GlobalLogger";
+import { LanguageProvider } from "@/providers/language-provider";
 import "./globals.css";
 
 const inter = Inter({
@@ -53,23 +53,28 @@ export default function RootLayout({
       <html lang="en" suppressHydrationWarning className={inter.variable}>
         <body className="min-h-screen bg-background font-sans antialiased">
           <ThemeProvider>
-            <QueryProvider>
-              <GlobalLogger />
-              {children}
-              <Toaster
-                position="top-right"
-                richColors
-                expand={false}
-                duration={4000}
-                toastOptions={{
-                  classNames: {
-                    toast: "rounded-xl border border-border shadow-xl",
-                    title: "font-semibold",
-                    description: "text-muted-foreground",
-                  },
-                }}
-              />
-            </QueryProvider>
+            <LanguageProvider>
+              <QueryProvider>
+                <aside className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-950">
+                  Academic demo only. Not medical-grade or for diagnosis. Use synthetic data only.
+                  Report text may be sent to Gemini or OpenRouter providers.
+                </aside>
+                {children}
+                <Toaster
+                  position="top-right"
+                  richColors
+                  expand={false}
+                  duration={4000}
+                  toastOptions={{
+                    classNames: {
+                      toast: "rounded-xl border border-border shadow-xl",
+                      title: "font-semibold",
+                      description: "text-muted-foreground",
+                    },
+                  }}
+                />
+              </QueryProvider>
+            </LanguageProvider>
           </ThemeProvider>
         </body>
       </html>

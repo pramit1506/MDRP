@@ -1,10 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useTransition, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   Sliders,
-  Sparkles,
   TrendingDown,
   Heart,
   Activity,
@@ -13,32 +11,33 @@ import {
   RefreshCw,
   Zap,
   Award,
-  ArrowRight,
   ShieldCheck,
-  CheckCircle2,
-  ChevronRight,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import type { SimulationResponse, PredictionResponse, HistoryDetail } from "@/types";
+import type { SimulationResponse } from "@/types";
+import { useLanguage } from "@/providers/language-provider";
 
 interface WhatIfSimulatorProps {
-  baselineInputs: Record<string, any>;
-  baselineResults: any;
+  baselineInputs: Record<string, unknown>;
+  baselineResults: unknown;
 }
 
 export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimulatorProps) {
+  const { t, language } = useLanguage();
+  const isHi = language === "hi";
+
   // Extract initial baseline values or safe defaults
-  const baseWeight = Number(baselineInputs?.weight_kg || baselineInputs?.weight || 75);
-  const baseHeight = Number(baselineInputs?.height_cm || baselineInputs?.height || 170);
-  const baseSystolic = Number(baselineInputs?.systolic_bp || 125);
-  const baseDiastolic = Number(baselineInputs?.diastolic_bp || 80);
-  const baseGlucose = Number(baselineInputs?.glucose || 100);
-  const baseHba1c = Number(baselineInputs?.hba1c || 5.6);
-  const baseChol = Number(baselineInputs?.chol || 190);
-  const baseLdl = Number(baselineInputs?.ldl || 110);
+  const bInputs = baselineInputs as Record<string, number | undefined>;
+  const baseWeight = Number(bInputs?.weight_kg || bInputs?.weight || 75);
+  const baseHeight = Number(bInputs?.height_cm || bInputs?.height || 170);
+  const baseSystolic = Number(bInputs?.systolic_bp || 125);
+  const baseGlucose = Number(bInputs?.glucose || 100);
+  const baseHba1c = Number(bInputs?.hba1c || 5.6);
+  const baseChol = Number(bInputs?.chol || 190);
+  const baseLdl = Number(bInputs?.ldl || 110);
 
   // Modifiable state
   const [weightKg, setWeightKg] = useState<number>(baseWeight);
@@ -50,7 +49,7 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
 
   // Simulation response state
   const [simResult, setSimResult] = useState<SimulationResponse | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
   const [activePreset, setActivePreset] = useState<string | null>(null);
 
   // Calculate live BMI
@@ -66,7 +65,7 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
   // Run simulation API
   const runSimulation = useCallback(async () => {
     try {
-      const modifications: Record<string, any> = {
+      const modifications: Record<string, number> = {
         weight_kg: weightKg,
         systolic_bp: systolicBp,
         glucose: glucose,
@@ -129,17 +128,16 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
         setChol(Math.max(160, baseChol - 30));
         setLdl(Math.max(85, baseLdl - 25));
         break;
+      case "reset":
+        setWeightKg(baseWeight);
+        setSystolicBp(baseSystolic);
+        setGlucose(baseGlucose);
+        setHba1c(baseHba1c);
+        setChol(baseChol);
+        setLdl(baseLdl);
+        setActivePreset(null);
+        break;
     }
-  };
-
-  const handleReset = () => {
-    setActivePreset(null);
-    setWeightKg(baseWeight);
-    setSystolicBp(baseSystolic);
-    setGlucose(baseGlucose);
-    setHba1c(baseHba1c);
-    setChol(baseChol);
-    setLdl(baseLdl);
   };
 
   const baselineComp = simResult?.baseline.composite ?? 0;
@@ -147,10 +145,8 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
   const compDelta = simResult?.deltas.composite ?? 0;
   const compReduction = simResult?.percentage_reductions.composite ?? 0;
 
-  const weightDiff = Number((weightKg - baseWeight).toFixed(1));
-
   return (
-    <Card className="border-2 border-emerald-500/20 bg-gradient-to-b from-emerald-500/5 via-card to-card shadow-sm overflow-hidden">
+    <Card className="border-2 border-emerald-500/25 bg-gradient-to-b from-emerald-500/5 via-card to-card shadow-sm overflow-hidden">
       <CardHeader className="pb-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -159,10 +155,10 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
             </div>
             <div>
               <CardTitle className="text-lg flex items-center gap-2">
-                Interactive &quot;What-If&quot; Risk Simulator
+                {t("whatIf.title")}
               </CardTitle>
               <CardDescription className="text-xs">
-                Simulate future risk drops by tuning your lifestyle &amp; biomarker targets
+                {t("whatIf.subtitle")}
               </CardDescription>
             </div>
           </div>
@@ -170,45 +166,45 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
           <Button
             variant="outline"
             size="sm"
-            onClick={handleReset}
-            className="gap-1.5 text-xs self-start sm:self-center cursor-pointer"
+            onClick={() => applyPreset("reset")}
+            className="text-xs gap-1.5 h-8 self-start sm:self-center border-border hover:bg-muted"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Reset Baseline
+            {t("whatIf.presetReset")}
           </Button>
         </div>
       </CardHeader>
 
       <CardContent className="space-y-6">
-        {/* Quick Intervention Presets */}
+        {/* Presets Row */}
         <div className="space-y-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Target Lifestyle Packages
+          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
+            {t("whatIf.presetsTitle")}
           </span>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {[
               {
                 id: "weight_loss",
-                label: "5kg Weight Loss",
-                desc: "-5kg weight, -6 mmHg BP",
+                label: t("whatIf.presetWeightLoss"),
+                desc: "-5kg weight, -6 BP",
                 icon: Scale,
               },
               {
                 id: "dash_diet",
-                label: "DASH Diet & Sodium",
-                desc: "-12 mmHg BP, -25 Chol",
+                label: t("whatIf.presetBpControl"),
+                desc: "-12 BP, -25 Chol",
                 icon: Heart,
               },
               {
                 id: "glycemic",
-                label: "Glycemic Control",
-                desc: "-0.8% HbA1c, -25 Glucose",
+                label: isHi ? "ग्लूकोज नियंत्रण" : "Glycemic Control",
+                desc: "-0.8% HbA1c, -25 Glu",
                 icon: Activity,
               },
               {
                 id: "overhaul",
-                label: "Complete Overhaul",
-                desc: "Combined optimal targets",
+                label: t("whatIf.presetCombined"),
+                desc: isHi ? "समग्र इष्टतम लक्ष्य" : "Combined optimal targets",
                 icon: Zap,
               },
             ].map((p) => {
@@ -241,29 +237,28 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
-                Simulated Composite Health Risk
+                {isHi ? "सिम्युलेटेड समग्र स्वास्थ्य जोखिम" : "Simulated Composite Health Risk"}
               </span>
               <div className="flex items-baseline gap-3 mt-1">
                 <span className="text-3xl font-bold text-foreground">
                   {simComp.toFixed(1)}%
                 </span>
                 <span className="text-sm text-muted-foreground line-through">
-                  {baselineComp.toFixed(1)}% baseline
+                  {baselineComp.toFixed(1)}% {t("whatIf.baseline")}
                 </span>
                 {compDelta < 0 && (
                   <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700 text-xs font-semibold gap-1">
                     <TrendingDown className="h-3.5 w-3.5" />
-                    {compDelta.toFixed(1)}% ({compReduction}% reduction)
+                    {compDelta.toFixed(1)}% ({compReduction}% {isHi ? "कमी" : "reduction"})
                   </Badge>
                 )}
               </div>
             </div>
 
-            {/* Category badge */}
             <div className="text-left sm:text-right">
-              <span className="text-[11px] text-muted-foreground block">Projected Status</span>
+              <span className="text-[11px] text-muted-foreground block">{t("whatIf.projected")}</span>
               <Badge variant="outline" className="mt-0.5 border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-                {simResult?.simulated.level || "Healthy Trajectory"}
+                {simResult?.simulated.level || (isHi ? "स्वस्थ सुधार पथ" : "Healthy Trajectory")}
               </Badge>
             </div>
           </div>
@@ -274,7 +269,7 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
             <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-red-600 dark:text-red-400 flex items-center gap-1">
-                  <Heart className="h-3.5 w-3.5" /> Cardiovascular
+                  <Heart className="h-3.5 w-3.5" /> {t("predictionResult.heartRisk")}
                 </span>
                 <span className="font-bold">
                   {simResult?.simulated.heart.toFixed(1) ?? "--"}%
@@ -282,10 +277,10 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
               </div>
               <Progress
                 value={simResult?.simulated.heart ?? 0}
-                className="h-1.5 [&>div]:bg-red-500"
+                className="h-1.5"
               />
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Base: {simResult?.baseline.heart.toFixed(1)}%</span>
+                <span>{t("whatIf.baseline")}: {simResult?.baseline.heart.toFixed(1)}%</span>
                 {(simResult?.deltas.heart ?? 0) < 0 && (
                   <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                     {simResult?.deltas.heart.toFixed(1)}%
@@ -298,7 +293,7 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
             <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                  <Activity className="h-3.5 w-3.5" /> Diabetes
+                  <Activity className="h-3.5 w-3.5" /> {t("predictionResult.diabetesRisk")}
                 </span>
                 <span className="font-bold">
                   {simResult?.simulated.diabetes.toFixed(1) ?? "--"}%
@@ -306,10 +301,10 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
               </div>
               <Progress
                 value={simResult?.simulated.diabetes ?? 0}
-                className="h-1.5 [&>div]:bg-amber-500"
+                className="h-1.5"
               />
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Base: {simResult?.baseline.diabetes.toFixed(1)}%</span>
+                <span>{t("whatIf.baseline")}: {simResult?.baseline.diabetes.toFixed(1)}%</span>
                 {(simResult?.deltas.diabetes ?? 0) < 0 && (
                   <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                     {simResult?.deltas.diabetes.toFixed(1)}%
@@ -322,7 +317,7 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
             <div className="p-3 rounded-lg bg-muted/40 border border-border/60 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1">
-                  <Brain className="h-3.5 w-3.5" /> Kidney Disease
+                  <Brain className="h-3.5 w-3.5" /> {t("predictionResult.kidneyRisk")}
                 </span>
                 <span className="font-bold">
                   {simResult?.simulated.kidney.toFixed(1) ?? "--"}%
@@ -330,10 +325,10 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
               </div>
               <Progress
                 value={simResult?.simulated.kidney ?? 0}
-                className="h-1.5 [&>div]:bg-blue-500"
+                className="h-1.5"
               />
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Base: {simResult?.baseline.kidney.toFixed(1)}%</span>
+                <span>{t("whatIf.baseline")}: {simResult?.baseline.kidney.toFixed(1)}%</span>
                 {(simResult?.deltas.kidney ?? 0) < 0 && (
                   <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                     {simResult?.deltas.kidney.toFixed(1)}%
@@ -347,13 +342,11 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
           {simResult?.milestones && simResult.milestones.length > 0 && (
             <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-300 dark:border-emerald-800/40 text-xs space-y-1">
               <div className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                <Award className="h-4 w-4" /> Projected Health Milestones:
+                <Award className="h-4 w-4" /> {t("whatIf.milestonesTitle")}:
               </div>
-              <ul className="text-muted-foreground space-y-0.5 pl-5 list-disc">
-                {simResult.milestones.map((m, idx) => (
-                  <li key={idx} className="leading-tight">
-                    {m}
-                  </li>
+              <ul className="space-y-0.5 text-muted-foreground pl-5 list-disc">
+                {simResult.milestones.map((m: string, i: number) => (
+                  <li key={i}>{m}</li>
                 ))}
               </ul>
             </div>
@@ -361,181 +354,187 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
         </div>
 
         {/* Interactive Sliders Grid */}
-        <div className="space-y-4">
-          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Tune Modifiable Biomarkers &amp; Lifestyle Factors
+        <div className="space-y-3">
+          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
+            {isHi ? "इंटरएक्टिव बायोमेट्रिक स्लाइडर्स" : "Interactive Biomarker Sliders"}
           </span>
 
-          <div className="grid md:grid-cols-2 gap-4">
-            {/* Weight & BMI Slider */}
-            <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Scale className="h-4 w-4 text-emerald-500" />
-                  <span className="text-sm font-semibold">Body Weight</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-sm font-bold">{weightKg} kg</span>
-                  <span className="text-xs text-muted-foreground ml-1.5">
+          <div className="grid sm:grid-cols-2 gap-4">
+            {/* Weight Slider */}
+            <div className="p-3.5 rounded-xl border border-border/80 bg-card space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-foreground">{t("whatIf.weightSlider")}</span>
+                <span className="font-bold text-blue-600 dark:text-blue-400">
+                  {weightKg} kg{" "}
+                  <span className="font-normal text-[11px] text-muted-foreground">
                     (BMI: {currentBmi})
                   </span>
-                </div>
+                </span>
               </div>
               <input
                 type="range"
-                min={Math.max(40, baseWeight - 25)}
-                max={Math.min(180, baseWeight + 15)}
+                min="45"
+                max="140"
                 step="0.5"
                 value={weightKg}
                 onChange={(e) => {
-                  setActivePreset(null);
                   setWeightKg(parseFloat(e.target.value));
+                  setActivePreset(null);
                 }}
-                className="w-full accent-emerald-600 h-2 bg-muted rounded-lg cursor-pointer"
+                className="w-full accent-blue-600 h-1.5 rounded-lg cursor-pointer"
               />
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Baseline: {baseWeight} kg (BMI {initialBmi})</span>
-                <span className={weightDiff < 0 ? "text-emerald-500 font-semibold" : ""}>
-                  {weightDiff > 0 ? `+${weightDiff}` : weightDiff} kg
-                </span>
+              <div className="flex justify-between text-[10px] text-muted-foreground">
+                <span>45 kg</span>
+                <span>{t("whatIf.baseline")}: {baseWeight} kg ({initialBmi} BMI)</span>
+                <span>140 kg</span>
               </div>
             </div>
 
             {/* Systolic BP Slider */}
-            <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Heart className="h-4 w-4 text-red-500" />
-                  <span className="text-sm font-semibold">Systolic Blood Pressure</span>
-                </div>
-                <span className="text-sm font-bold">{systolicBp} mmHg</span>
+            <div className="p-3.5 rounded-xl border border-border/80 bg-card space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-foreground">{t("whatIf.bpSlider")}</span>
+                <span className="font-bold text-red-600 dark:text-red-400">
+                  {systolicBp} mmHg
+                </span>
               </div>
               <input
                 type="range"
-                min={95}
-                max={Math.max(160, baseSystolic + 15)}
+                min="90"
+                max="200"
                 step="1"
                 value={systolicBp}
                 onChange={(e) => {
-                  setActivePreset(null);
                   setSystolicBp(parseInt(e.target.value));
-                }}
-                className="w-full accent-red-500 h-2 bg-muted rounded-lg cursor-pointer"
-              />
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Optimal: 115-120 mmHg</span>
-                <span>Baseline: {baseSystolic} mmHg</span>
-              </div>
-            </div>
-
-            {/* HbA1c Slider */}
-            <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Activity className="h-4 w-4 text-amber-500" />
-                  <span className="text-sm font-semibold">Glycated Hemoglobin (HbA1c)</span>
-                </div>
-                <span className="text-sm font-bold">{hba1c.toFixed(1)}%</span>
-              </div>
-              <input
-                type="range"
-                min={4.8}
-                max={Math.max(9.0, baseHba1c + 1.5)}
-                step="0.1"
-                value={hba1c}
-                onChange={(e) => {
                   setActivePreset(null);
-                  setHba1c(parseFloat(e.target.value));
                 }}
-                className="w-full accent-amber-500 h-2 bg-muted rounded-lg cursor-pointer"
+                className="w-full accent-red-600 h-1.5 rounded-lg cursor-pointer"
               />
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Normal: &lt;5.7%</span>
-                <span>Baseline: {baseHba1c}%</span>
+              <div className="flex justify-between text-[10px] text-muted-foreground">
+                <span>90</span>
+                <span>{t("whatIf.baseline")}: {baseSystolic}</span>
+                <span>200</span>
               </div>
             </div>
 
             {/* Fasting Glucose Slider */}
-            <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Activity className="h-4 w-4 text-amber-500" />
-                  <span className="text-sm font-semibold">Fasting Blood Glucose</span>
-                </div>
-                <span className="text-sm font-bold">{glucose} mg/dL</span>
+            <div className="p-3.5 rounded-xl border border-border/80 bg-card space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-foreground">{t("whatIf.glucoseSlider")}</span>
+                <span className="font-bold text-amber-600 dark:text-amber-400">
+                  {glucose} mg/dL
+                </span>
               </div>
               <input
                 type="range"
-                min={75}
-                max={Math.max(200, baseGlucose + 30)}
+                min="70"
+                max="250"
                 step="1"
                 value={glucose}
                 onChange={(e) => {
-                  setActivePreset(null);
                   setGlucose(parseInt(e.target.value));
+                  setActivePreset(null);
                 }}
-                className="w-full accent-amber-500 h-2 bg-muted rounded-lg cursor-pointer"
+                className="w-full accent-amber-600 h-1.5 rounded-lg cursor-pointer"
               />
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Normal: 70-99 mg/dL</span>
-                <span>Baseline: {baseGlucose} mg/dL</span>
+              <div className="flex justify-between text-[10px] text-muted-foreground">
+                <span>70</span>
+                <span>{t("whatIf.baseline")}: {baseGlucose}</span>
+                <span>250</span>
               </div>
             </div>
 
-            {/* Total Cholesterol Slider */}
-            <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-blue-500" />
-                  <span className="text-sm font-semibold">Total Cholesterol</span>
-                </div>
-                <span className="text-sm font-bold">{chol} mg/dL</span>
+            {/* HbA1c Slider */}
+            <div className="p-3.5 rounded-xl border border-border/80 bg-card space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-foreground">{t("whatIf.hba1cSlider")}</span>
+                <span className="font-bold text-amber-600 dark:text-amber-400">
+                  {hba1c}%
+                </span>
               </div>
               <input
                 type="range"
-                min={120}
-                max={Math.max(280, baseChol + 30)}
-                step="2"
+                min="4.5"
+                max="12.0"
+                step="0.1"
+                value={hba1c}
+                onChange={(e) => {
+                  setHba1c(parseFloat(e.target.value));
+                  setActivePreset(null);
+                }}
+                className="w-full accent-amber-600 h-1.5 rounded-lg cursor-pointer"
+              />
+              <div className="flex justify-between text-[10px] text-muted-foreground">
+                <span>4.5%</span>
+                <span>{t("whatIf.baseline")}: {baseHba1c}%</span>
+                <span>12.0%</span>
+              </div>
+            </div>
+
+            {/* Total Cholesterol */}
+            <div className="p-3.5 rounded-xl border border-border/80 bg-card space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-foreground">{t("whatIf.cholSlider")}</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                  {chol} mg/dL
+                </span>
+              </div>
+              <input
+                type="range"
+                min="120"
+                max="320"
+                step="1"
                 value={chol}
                 onChange={(e) => {
-                  setActivePreset(null);
                   setChol(parseInt(e.target.value));
+                  setActivePreset(null);
                 }}
-                className="w-full accent-blue-500 h-2 bg-muted rounded-lg cursor-pointer"
+                className="w-full accent-emerald-600 h-1.5 rounded-lg cursor-pointer"
               />
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Desirable: &lt;200 mg/dL</span>
-                <span>Baseline: {baseChol} mg/dL</span>
+              <div className="flex justify-between text-[10px] text-muted-foreground">
+                <span>120</span>
+                <span>{t("whatIf.baseline")}: {baseChol}</span>
+                <span>320</span>
               </div>
             </div>
 
-            {/* LDL Cholesterol Slider */}
-            <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-blue-500" />
-                  <span className="text-sm font-semibold">LDL (Bad Cholesterol)</span>
-                </div>
-                <span className="text-sm font-bold">{ldl} mg/dL</span>
+            {/* LDL Cholesterol */}
+            <div className="p-3.5 rounded-xl border border-border/80 bg-card space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-foreground">{t("whatIf.ldlSlider")}</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                  {ldl} mg/dL
+                </span>
               </div>
               <input
                 type="range"
-                min={50}
-                max={Math.max(200, baseLdl + 30)}
-                step="2"
+                min="50"
+                max="220"
+                step="1"
                 value={ldl}
                 onChange={(e) => {
-                  setActivePreset(null);
                   setLdl(parseInt(e.target.value));
+                  setActivePreset(null);
                 }}
-                className="w-full accent-blue-500 h-2 bg-muted rounded-lg cursor-pointer"
+                className="w-full accent-emerald-600 h-1.5 rounded-lg cursor-pointer"
               />
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Optimal: &lt;100 mg/dL</span>
-                <span>Baseline: {baseLdl} mg/dL</span>
+              <div className="flex justify-between text-[10px] text-muted-foreground">
+                <span>50</span>
+                <span>{t("whatIf.baseline")}: {baseLdl}</span>
+                <span>220</span>
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Motivational Footnote */}
+        <div className="flex items-center gap-2 text-xs text-muted-foreground border-t border-border/50 pt-3">
+          <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+          <span>
+            {isHi
+              ? "सिम्युलेशन क्लिनिकल जोखिम एल्गोरिदम पर आधारित है। छोटी-छोटी दैनिक सुधार आदतें जोखिम में बड़ी कमी लाती हैं।"
+              : "Simulated estimates are mathematically derived from clinical guideline weights. Every sustained lifestyle improvement compounds over time."}
+          </span>
         </div>
       </CardContent>
     </Card>

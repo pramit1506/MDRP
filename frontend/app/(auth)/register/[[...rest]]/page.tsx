@@ -2,6 +2,7 @@ import { SignUp } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { Activity, Sparkles } from "lucide-react";
 import { redirect } from "next/navigation";
+import { LanguageToggle } from "@/components/shared/language-toggle";
 
 export default async function RegisterPage() {
   const { userId } = await auth();
@@ -11,7 +12,10 @@ export default async function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen flex relative">
+      <div className="absolute top-4 right-4 z-20">
+        <LanguageToggle />
+      </div>
       {/* Left Panel */}
       <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-emerald-600 to-blue-700 dark:from-emerald-900 dark:to-slate-900 flex-col justify-between p-12 relative overflow-hidden">
         <div className="absolute inset-0 opacity-20"

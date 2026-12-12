@@ -140,7 +140,7 @@ alembic_error.txt
 # -----------------------------------------------------------------------------
 # 11. Machine Learning Model Binaries & Weights (Root /models/)
 # -----------------------------------------------------------------------------
-/models/
+/models/*
 *.pkl
 *.pickle
 *.joblib
@@ -148,6 +148,18 @@ alembic_error.txt
 *.onnx
 *.pt
 *.pth
+!/models/heart_model.pkl
+!/models/heart_scaler.pkl
+!/models/diabetes_model.pkl
+!/models/diabetes_scaler.pkl
+!/models/kidney_model.pkl
+!/models/kidney_scaler.pkl
+!/models/kidney_features.pkl
+!/models/hm_model.pkl
+!/models/hm_scaler.pkl
+!/models/hm_features.pkl
+!/models/hm_classes.pkl
+~$*
 
 # Explicitly ensure backend SQLAlchemy database models are ALWAYS tracked
 !backend/database/models/

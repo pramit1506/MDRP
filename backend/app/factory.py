@@ -35,7 +35,7 @@ def create_app(config_class=Config):
     app.config.from_object(config_class)
     
     # Initialize Security Extensions
-    CORS(app, resources={r"/api/*": {"origins": "*"}}) # Customize origins in production
+    CORS(app, resources={r"/api/*": {"origins": config_class.FRONTEND_URL or "http://localhost:3000"}}) # Customize origins in production
     # Talisman: disable force_https in dev/testing so local http:// calls work
     is_prod = os.environ.get("FLASK_ENV", "development").lower() == "production"
     Talisman(app, content_security_policy=None, force_https=is_prod)
@@ -48,6 +48,11 @@ def create_app(config_class=Config):
         storage_uri="memory://"
     )
     
+    # Render probes must not consume the public request quota.
+    @limiter.request_filter
+    def is_probe():
+        return request.path in ("/api/v1/ready", "/api/v1/health")
+
     # Initialize Database engine and session factory
     init_db(config_class.DATABASE_URL)
     
@@ -61,7 +66,9 @@ def create_app(config_class=Config):
             Base.metadata.create_all(bind=eng)
             logger.info("Database tables verified/created.")
     except Exception as e:
-        logger.error(f"Database table creation failed: {e}")
+        if is_prod:
+            raise
+        logger.error("Database table creation failed: %s", type(e).__name__)
     
     # Initialize Swagger
     app.config['SWAGGER'] = {
@@ -111,27 +118,7 @@ def create_app(config_class=Config):
         if hasattr(g, "start_time"):
             duration_ms = (time.time() - g.start_time) * 1000
             
-            # Safely capture request input
-            req_body = ""
-            if request.content_length and request.content_length < 50000: # Don't log massive files
-                try:
-                    req_body = request.get_data(as_text=True)
-                    if len(req_body) > 1000:
-                        req_body = req_body[:1000] + "... [truncated]"
-                except Exception:
-                    req_body = "[Unparseable request body]"
-
-            # Safely capture response output
-            res_body = ""
-            if response.content_type and "application/json" in response.content_type:
-                try:
-                    res_body = response.get_data(as_text=True)
-                    if len(res_body) > 1000:
-                        res_body = res_body[:1000] + "... [truncated]"
-                except Exception:
-                    res_body = "[Unparseable response body]"
-
-            # Log the request details
+            response.headers["Cache-Control"] = "no-store"
             logger.info(
                 f"{request.method} {request.path} - {response.status_code} - {duration_ms:.2f}ms",
                 extra={
@@ -139,9 +126,7 @@ def create_app(config_class=Config):
                     "http_path": request.path,
                     "http_status": response.status_code,
                     "duration_ms": duration_ms,
-                    "client_ip": request.remote_addr,
-                    "request_body": req_body,
-                    "response_body": res_body
+
                 }
             )
             

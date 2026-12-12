@@ -9,21 +9,21 @@ import {
   Upload, FileText, X, CheckCircle2, AlertCircle,
   Loader2, ArrowRight, RefreshCcw, Info, Sparkles,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
 import { parsePdf, validatePdfFile } from "@/services/upload.service";
-import { formatFieldName } from "@/lib/utils";
 import type { PdfParseResponse } from "@/types";
 import { toast } from "sonner";
+import { useLanguage } from "@/providers/language-provider";
 
 type UploadState = "idle" | "uploading" | "success" | "error";
 
 export default function UploadPage() {
   const { getToken } = useAuth();
   const router = useRouter();
+  const { t, formatFieldNameLocalized } = useLanguage();
   const [file, setFile] = useState<File | null>(null);
   const [uploadState, setUploadState] = useState<UploadState>("idle");
   const [progress, setProgress] = useState(0);
@@ -70,7 +70,7 @@ export default function UploadPage() {
       const data = await parsePdf(token, file, setProgress);
       setResult(data);
       setUploadState("success");
-      toast.success(`Extracted ${data.count} fields using ${data.method === "gemini_ai" ? "AI" : "pattern matching"}`);
+      toast.success(t("upload.fieldsExtracted", { count: data.count }));
     } catch (err: unknown) {
       const message =
         (err as { response?: { data?: { error?: { message?: string } } } })
@@ -109,10 +109,10 @@ export default function UploadPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
           <Upload className="h-6 w-6 text-blue-600" />
-          Upload Medical Report
+          {t("upload.title")}
         </h1>
         <p className="text-muted-foreground mt-1">
-          Upload a PDF lab report to automatically extract health values for prediction.
+          {t("upload.subtitle")}
         </p>
       </div>
 
@@ -120,9 +120,9 @@ export default function UploadPage() {
       <div className="flex gap-3 p-4 rounded-xl bg-blue-600/5 border border-blue-200/50 dark:border-blue-800/30">
         <Info className="h-5 w-5 text-blue-600 shrink-0" />
         <div className="text-sm">
-          <p className="font-medium text-blue-700 dark:text-blue-400">AI-Powered Extraction</p>
+          <p className="font-medium text-blue-700 dark:text-blue-400">{t("upload.bannerTitle")}</p>
           <p className="text-muted-foreground mt-0.5">
-            We use Google Gemini AI to intelligently extract lab values. Supports blood panels, metabolic reports, and more. Max 10MB PDF only.
+            {t("upload.bannerDesc")}
           </p>
         </div>
       </div>
@@ -158,7 +158,7 @@ export default function UploadPage() {
                       {(file.size / 1024).toFixed(0)} KB · PDF
                     </p>
                   </div>
-                  <Badge variant="success" className="mt-1">Ready to upload</Badge>
+                  <Badge variant="success" className="mt-1">{t("upload.readyUpload")}</Badge>
                 </motion.div>
               ) : (
                 <motion.div
@@ -172,10 +172,10 @@ export default function UploadPage() {
                   </div>
                   <div>
                     <p className="text-lg font-semibold">
-                      {isDragActive ? "Drop it here!" : "Drag & drop your PDF"}
+                      {isDragActive ? t("upload.dropActive") : t("upload.dropPrompt")}
                     </p>
                     <p className="text-muted-foreground text-sm mt-1">
-                      or click to browse — PDF only, max 10MB
+                      {t("upload.dropSubtext")}
                     </p>
                   </div>
                 </motion.div>
@@ -191,12 +191,12 @@ export default function UploadPage() {
           <CardContent className="pt-6">
             <div className="flex items-center gap-3 mb-4">
               <Loader2 className="h-5 w-5 text-blue-600 animate-spin" />
-              <span className="font-medium">Extracting lab values...</span>
+              <span className="font-medium">{t("upload.extracting")}</span>
               <span className="ml-auto text-sm text-muted-foreground">{progress}%</span>
             </div>
             <Progress value={progress} className="h-2" />
             <p className="text-xs text-muted-foreground mt-3">
-              {progress < 50 ? "Uploading PDF..." : "AI is parsing your report..."}
+              {progress < 50 ? t("upload.uploadingPdf") : t("upload.aiParsing")}
             </p>
           </CardContent>
         </Card>
@@ -210,7 +210,7 @@ export default function UploadPage() {
               <div className="flex items-start gap-3">
                 <AlertCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-medium text-red-700 dark:text-red-400">Extraction Failed</p>
+                  <p className="font-medium text-red-700 dark:text-red-400">{t("upload.failedTitle")}</p>
                   <p className="text-sm text-muted-foreground mt-1">{error}</p>
                   <Button
                     variant="outline"
@@ -219,7 +219,7 @@ export default function UploadPage() {
                     onClick={handleUpload}
                   >
                     <RefreshCcw className="h-4 w-4 mr-1" />
-                    Retry
+                    {t("upload.retryBtn")}
                   </Button>
                 </div>
               </div>
@@ -239,22 +239,22 @@ export default function UploadPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <CheckCircle2 className="h-5 w-5 text-emerald-500" />
-                Extraction Complete
+                {t("upload.completeTitle")}
               </CardTitle>
               <div className="text-sm text-muted-foreground">
-                {extractedFields.length} fields extracted via{" "}
+                {t("upload.fieldsExtracted", { count: extractedFields.length })}{" "}
                 <Badge variant="outline" className="text-[10px]">
-                  {result.method === "gemini_ai" ? (
-                    <><Sparkles className="h-3 w-3 mr-1" />Gemini AI</>
+                  {result.method === "openrouter" ? "OpenRouter" : result.method === "gemini_ai" ? (
+                    <><Sparkles className="h-3 w-3 mr-1" />{t("upload.geminiBadge")}</>
                   ) : (
-                    "Pattern Matching"
+                    t("upload.patternBadge")
                   )}
                 </Badge>
               </div>
             </CardHeader>
             <CardContent>
               {extractedFields.length === 0 ? (
-                <p className="text-muted-foreground text-sm">No values could be extracted from this PDF.</p>
+                <p className="text-muted-foreground text-sm">{t("upload.noValuesExtracted")}</p>
               ) : (
                 <div className="grid sm:grid-cols-2 gap-2">
                   {extractedFields.map(([key, value]) => (
@@ -262,7 +262,7 @@ export default function UploadPage() {
                       key={key}
                       className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/30"
                     >
-                      <span className="text-sm text-muted-foreground">{formatFieldName(key)}</span>
+                      <span className="text-sm text-muted-foreground">{formatFieldNameLocalized(key)}</span>
                       <span className="text-sm font-semibold">
                         {typeof value === "number" ? (value % 1 === 0 ? value : value.toFixed(2)) : value}
                       </span>
@@ -280,11 +280,11 @@ export default function UploadPage() {
               className="flex-1 group"
               disabled={extractedFields.length === 0}
             >
-              Use These Values for Prediction
+              {t("upload.useValuesBtn")}
               <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
             </Button>
             <Button variant="outline" onClick={handleReset}>
-              Upload Another
+              {t("upload.uploadAnotherBtn")}
             </Button>
           </div>
         </motion.div>
@@ -295,7 +295,7 @@ export default function UploadPage() {
         <div className="flex gap-3">
           <Button onClick={handleUpload} className="flex-1">
             <Upload className="h-4 w-4 mr-2" />
-            Extract Lab Values
+            {t("upload.extractBtn")}
           </Button>
           <Button variant="outline" onClick={handleReset}>
             <X className="h-4 w-4" />

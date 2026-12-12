@@ -5,7 +5,8 @@ from backend.database import Base, init_db, get_session
 @pytest.fixture(scope="module")
 def app():
     # Ensure config has testing setup
-    app = create_app()
+    from backend.app.config import TestingConfig
+    app = create_app(TestingConfig)
     app.config.update({
         "TESTING": True,
         "DATABASE_URL": "sqlite:///:memory:"
@@ -24,7 +25,7 @@ def client(app):
 
 from unittest.mock import patch
 from backend.auth.user_context import CurrentUser
-from backend.services.history_service import history_service
+from backend.services.private_history import history_service
 
 def test_history_unauthorized(client):
     response = client.get("/api/v1/history")
@@ -33,11 +34,11 @@ def test_history_unauthorized(client):
 def test_history_and_export_pdf_authorized(client):
     clerk_id = "user_test_export_999"
     
-    # Save a prediction in DB
+    # Seed only the authenticated session
     pred_id = history_service.save_prediction_result(
-        clerk_id=clerk_id,
-        results={"heart": 35.0, "diabetes": 20.0, "kidney": 15.0, "scores_detail": {}},
-        patient_data={"age": 45, "bmi": 24.5}
+        owner=clerk_id,
+        result={"heart": 35.0, "diabetes": 20.0, "kidney": 15.0, "scores_detail": {}},
+        inputs={"age": 45, "bmi": 24.5}
     )
     
     with patch('backend.auth.auth_service.ClerkAuthService.verify_token') as mock_verify:
@@ -64,3 +65,20 @@ def test_history_and_export_pdf_authorized(client):
         resp_notif = client.get("/api/v1/notifications", headers=headers)
         assert resp_notif.status_code == 200
         assert "items" in resp_notif.get_json()
+        mock_verify.return_value = CurrentUser(clerk_id, "different")
+        assert client.get("/api/v1/history", headers=headers).json["total"] == 1
+        from backend.database.models.private_history import PrivateHistory
+        record = get_session().query(PrivateHistory).filter_by(id=pred_id).one()
+        assert record.owner != clerk_id and b"inputs_used" not in record.ciphertext
+        from cryptography.exceptions import InvalidTag
+        original = record.ciphertext
+        record.ciphertext = original[:-1] + bytes([original[-1] ^ 1])
+        get_session().commit()
+        with pytest.raises(InvalidTag):
+            history_service.get_history_detail(clerk_id, pred_id)
+        mock_verify.return_value = CurrentUser("another-user", "other")
+        assert client.get("/api/v1/history", headers=headers).json["total"] == 0
+        assert client.delete(f"/api/v1/history/{pred_id}", headers=headers).status_code == 404
+        mock_verify.return_value = CurrentUser(clerk_id, "sess_123")
+        assert client.delete("/api/v1/history", headers=headers).status_code == 200
+        assert client.get(f"/api/v1/history/{pred_id}", headers=headers).status_code == 404

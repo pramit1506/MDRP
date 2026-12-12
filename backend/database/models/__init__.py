@@ -3,3 +3,4 @@ from backend.database.models.prediction import Prediction, PredictionExplanation
 from backend.database.models.notification import Notification
 
 __all__ = ["User", "Prediction", "PredictionExplanation", "UploadedReport", "Notification"]
+from backend.database.models.private_history import PrivateHistory

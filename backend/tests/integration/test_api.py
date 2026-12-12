@@ -1,6 +1,19 @@
 import pytest
-import json
+from backend.auth.user_context import CurrentUser
+from reportlab.pdfgen.canvas import Canvas
 import io
+
+@pytest.fixture(autouse=True)
+def signed_in(client, monkeypatch):
+    monkeypatch.setattr("backend.auth.middleware.ClerkAuthService.verify_token",
+                        lambda token: CurrentUser("demo", "session"))
+    client.environ_base["HTTP_AUTHORIZATION"] = "Bearer demo"
+
+
+def test_guest_upload_denied(client):
+    client.environ_base.pop("HTTP_AUTHORIZATION")
+    assert client.post("/parse-pdf").status_code == 401
+
 
 def test_predict_route_success(client, sample_patient_data):
     response = client.post("/predict", json=sample_patient_data)
@@ -33,22 +46,22 @@ def test_predict_route_validation_error(client, sample_patient_data):
     assert data["error"]["type"] == "ValidationError"
     assert data["error"]["field"] == "age"
 
-def test_parse_pdf_success(client, sample_pdf_file):
-    # Depending on whether google-genai and pdfplumber are installed,
-    # this might return success or ConfigurationError. We test for both cases.
-    response = client.post("/parse-pdf", data={
-        "file": sample_pdf_file
-    })
-    
-    if response.status_code == 500:
-        data = response.get_json()
-        assert data["error"]["type"] in ["ConfigurationError", "SystemError"]
-    else:
-        assert response.status_code == 200
-        data = response.get_json()
-        assert data["success"] is True
-        assert "extracted" in data
-        assert "method" in data
+@pytest.mark.parametrize("fallback,method", [({"age": 45}, "openrouter"), ({}, "regex")])
+def test_parse_pdf_success(client, monkeypatch, fallback, method):
+    client.application.config["OPENROUTER_API_KEY"] = "mock"
+    monkeypatch.setattr("backend.api.routes.extract_with_gemini", lambda *_: {"age": -1})
+    monkeypatch.setattr("backend.api.routes.extract_with_openrouter", lambda *_: fallback)
+    stream = io.BytesIO()
+    pdf = Canvas(stream)
+    pdf.drawString(80, 700, "Age: 45")
+    pdf.save()
+    stream.seek(0)
+    response = client.post("/api/v1/parse-pdf", data={"file": (stream, "demo.pdf")})
+    assert response.status_code == 200
+    assert response.json["method"] == method
+    assert response.json["extracted"]["age"] == 45
+    assert response.json["report_id"] is None
+
 
 def test_parse_pdf_no_file(client):
     response = client.post("/parse-pdf")

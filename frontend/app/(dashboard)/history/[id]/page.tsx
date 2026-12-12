@@ -8,6 +8,8 @@ import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
+import { useLanguage } from "@/providers/language-provider";
+
 export default function HistoryDetailPage({
   params,
 }: {
@@ -15,6 +17,7 @@ export default function HistoryDetailPage({
 }) {
   const { id } = use(params);
   const { data, isLoading, isError } = useHistoryDetail(id);
+  const { t } = useLanguage();
 
   if (isLoading) {
     return (
@@ -32,12 +35,12 @@ export default function HistoryDetailPage({
         <div className="h-16 w-16 rounded-2xl bg-red-500/10 flex items-center justify-center mb-4">
           <AlertTriangle className="h-8 w-8 text-red-500" />
         </div>
-        <h2 className="text-xl font-bold mb-2">Prediction Not Found</h2>
+        <h2 className="text-xl font-bold mb-2">{t("history.notFoundTitle")}</h2>
         <p className="text-muted-foreground mb-6">
-          This prediction may have been deleted or doesn&apos;t exist.
+          {t("history.notFoundDesc")}
         </p>
         <Link href="/history">
-          <Button>Back to History</Button>
+          <Button>{t("nav.history")}</Button>
         </Link>
       </div>
     );

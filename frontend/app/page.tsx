@@ -1,45 +1,63 @@
+"use client";
+
 import Link from "next/link";
-import { auth } from "@clerk/nextjs/server";
+import { useUser } from "@clerk/nextjs";
 import { Heart, Brain, Activity, ArrowRight, Shield, Zap, BarChart3, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useLanguage } from "@/providers/language-provider";
+import { LanguageToggle } from "@/components/shared/language-toggle";
 
-const features = [
-  {
-    icon: Heart,
-    title: "Heart Disease Risk",
-    description: "Assess cardiovascular risk using 13+ clinical markers including ECG patterns, cholesterol levels, and blood pressure.",
-    color: "text-red-500",
-    bg: "bg-red-500/10",
-  },
-  {
-    icon: Activity,
-    title: "Diabetes Risk",
-    description: "Predict diabetes probability using HbA1c, fasting glucose, insulin levels, and metabolic indicators.",
-    color: "text-amber-500",
-    bg: "bg-amber-500/10",
-  },
-  {
-    icon: Brain,
-    title: "Kidney Disease Risk",
-    description: "Evaluate renal health through creatinine, eGFR, blood urea, electrolytes, and clinical symptoms.",
-    color: "text-blue-500",
-    bg: "bg-blue-500/10",
-  },
-];
+export default function LandingPage() {
+  const { isSignedIn } = useUser();
+  const { t, translations } = useLanguage();
 
-const benefits = [
-  "ML + Clinical risk scoring (blended ensemble)",
-  "SHAP-powered explainability",
-  "PDF lab report parsing with AI",
-  "Complete prediction history",
-  "Export & share results",
-  "Dark mode & mobile-ready",
-];
+  const features = [
+    {
+      icon: Heart,
+      title: t("landing.heartTitle"),
+      description: t("landing.heartDesc"),
+      color: "text-red-500",
+      bg: "bg-red-500/10",
+    },
+    {
+      icon: Activity,
+      title: t("landing.diabetesTitle"),
+      description: t("landing.diabetesDesc"),
+      color: "text-amber-500",
+      bg: "bg-amber-500/10",
+    },
+    {
+      icon: Brain,
+      title: t("landing.kidneyTitle"),
+      description: t("landing.kidneyDesc"),
+      color: "text-blue-500",
+      bg: "bg-blue-500/10",
+    },
+  ];
 
-export default async function LandingPage() {
-  const { userId } = await auth();
-  const isSignedIn = Boolean(userId);
+  const benefits = translations.landing.benefitsList;
+
+  const howItWorks = [
+    {
+      step: "01",
+      icon: Zap,
+      title: t("landing.step1Title"),
+      desc: t("landing.step1Desc"),
+    },
+    {
+      step: "02",
+      icon: Brain,
+      title: t("landing.step2Title"),
+      desc: t("landing.step2Desc"),
+    },
+    {
+      step: "03",
+      icon: BarChart3,
+      title: t("landing.step3Title"),
+      desc: t("landing.step3Desc"),
+    },
+  ];
 
   return (
     <main className="min-h-screen bg-background">
@@ -52,18 +70,22 @@ export default async function LandingPage() {
             </div>
             <span className="font-bold text-lg tracking-tight">MDRP</span>
           </div>
+
           <div className="flex items-center gap-3">
+            {/* Bilingual Language Switcher */}
+            <LanguageToggle />
+
             {isSignedIn ? (
               <Link href="/dashboard">
-                <Button size="sm">Dashboard</Button>
+                <Button size="sm">{t("nav.dashboard")}</Button>
               </Link>
             ) : (
               <>
                 <Link href="/login">
-                  <Button variant="ghost" size="sm">Sign In</Button>
+                  <Button variant="ghost" size="sm">{t("nav.signIn")}</Button>
                 </Link>
                 <Link href="/register">
-                  <Button size="sm">Get Started</Button>
+                  <Button size="sm">{t("nav.getStarted")}</Button>
                 </Link>
               </>
             )}
@@ -75,26 +97,25 @@ export default async function LandingPage() {
       <section className="container pt-24 pb-20 text-center">
         <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-1.5 text-sm text-blue-700 dark:border-blue-800/50 dark:bg-blue-900/20 dark:text-blue-400 mb-8">
           <Shield className="h-3.5 w-3.5" />
-          <span>AI-Powered Health Risk Assessment</span>
+          <span>{t("landing.heroBadge")}</span>
         </div>
 
         <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6 leading-tight">
-          Know Your{" "}
-          <span className="gradient-text">Health Risks</span>
+          {t("landing.heroTitlePrefix")}{" "}
+          <span className="gradient-text">{t("landing.heroTitleHighlight")}</span>
           <br />
-          Before They Know You
+          {t("landing.heroTitleSuffix")}
         </h1>
 
         <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-10 leading-relaxed">
-          Predict your risk for heart disease, diabetes, and kidney disease using advanced machine learning 
-          combined with clinical scoring — all from a single blood test panel.
+          {t("landing.heroSubtitle")}
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16">
           {isSignedIn ? (
             <Link href="/dashboard">
               <Button size="xl" className="group">
-                Go to Dashboard
+                {t("landing.goToDashboard")}
                 <ArrowRight className="h-5 w-5 group-hover:translate-x-1 transition-transform" />
               </Button>
             </Link>
@@ -102,13 +123,13 @@ export default async function LandingPage() {
             <>
               <Link href="/register">
                 <Button size="xl" className="group">
-                  Start Free Assessment
+                  {t("landing.startAssessment")}
                   <ArrowRight className="h-5 w-5 group-hover:translate-x-1 transition-transform" />
                 </Button>
               </Link>
               <Link href="/login">
                 <Button size="xl" variant="outline">
-                  View Demo Dashboard
+                  {t("landing.viewDemo")}
                 </Button>
               </Link>
             </>
@@ -118,9 +139,9 @@ export default async function LandingPage() {
         {/* Stats */}
         <div className="grid grid-cols-3 gap-8 max-w-lg mx-auto">
           {[
-            { value: "4", label: "Disease Models" },
-            { value: "40+", label: "Clinical Markers" },
-            { value: "AI", label: "PDF Parsing" },
+            { value: t("landing.statDiseaseModels"), label: t("landing.statDiseaseModelsLabel") },
+            { value: t("landing.statClinicalMarkers"), label: t("landing.statClinicalMarkersLabel") },
+            { value: t("landing.statPdfParsing"), label: t("landing.statPdfParsingLabel") },
           ].map((stat) => (
             <div key={stat.label} className="text-center">
               <div className="text-3xl font-bold text-blue-600">{stat.value}</div>
@@ -133,8 +154,8 @@ export default async function LandingPage() {
       {/* Features */}
       <section className="container pb-20">
         <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold mb-3">Comprehensive Disease Risk Analysis</h2>
-          <p className="text-muted-foreground">Three specialized ML models, one unified platform</p>
+          <h2 className="text-3xl font-bold mb-3">{t("landing.featuresTitle")}</h2>
+          <p className="text-muted-foreground">{t("landing.featuresSubtitle")}</p>
         </div>
 
         <div className="grid md:grid-cols-3 gap-6">
@@ -158,25 +179,24 @@ export default async function LandingPage() {
         <div className="rounded-2xl bg-gradient-to-br from-blue-600/10 to-emerald-500/10 border border-blue-200/50 dark:border-blue-800/30 p-12">
           <div className="grid md:grid-cols-2 gap-12 items-center">
             <div>
-              <Badge variant="default" className="mb-4">Everything Included</Badge>
+              <Badge variant="default" className="mb-4">{t("landing.benefitsBadge")}</Badge>
               <h2 className="text-3xl font-bold mb-4">
-                Professional-Grade Health Intelligence
+                {t("landing.benefitsTitle")}
               </h2>
               <p className="text-muted-foreground mb-6 leading-relaxed">
-                Built on production ML models trained on clinical datasets. Every prediction 
-                is transparent, explainable, and backed by both machine learning and clinical risk scoring.
+                {t("landing.benefitsDesc")}
               </p>
               {isSignedIn ? (
                 <Link href="/dashboard">
                   <Button className="group">
-                    Open Dashboard
+                    {t("landing.goToDashboard")}
                     <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                   </Button>
                 </Link>
               ) : (
                 <Link href="/register">
                   <Button className="group">
-                    Get Started Free
+                    {t("nav.getStarted")}
                     <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                   </Button>
                 </Link>
@@ -197,15 +217,11 @@ export default async function LandingPage() {
       {/* How it works */}
       <section className="container pb-24">
         <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold mb-3">How It Works</h2>
-          <p className="text-muted-foreground">Get your risk assessment in 3 simple steps</p>
+          <h2 className="text-3xl font-bold mb-3">{t("landing.howItWorksTitle")}</h2>
+          <p className="text-muted-foreground">{t("landing.howItWorksSubtitle")}</p>
         </div>
         <div className="grid md:grid-cols-3 gap-8">
-          {[
-            { step: "01", icon: Zap, title: "Enter Your Data", desc: "Input lab values manually or upload a PDF report for automatic extraction." },
-            { step: "02", icon: Brain, title: "AI Analysis", desc: "Our ensemble model combines ML predictions with clinical risk scoring algorithms." },
-            { step: "03", icon: BarChart3, title: "Get Insights", desc: "Receive detailed risk scores, visual breakdowns, and personalized recommendations." },
-          ].map((item) => (
+          {howItWorks.map((item) => (
             <div key={item.step} className="text-center">
               <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600/10 mb-5">
                 <item.icon className="h-7 w-7 text-blue-600" />
@@ -227,11 +243,11 @@ export default async function LandingPage() {
             </div>
             <span className="font-semibold text-sm">MDRP</span>
           </div>
-          <p className="text-xs text-muted-foreground">
-            © 2026 Multi Disease Risk Prediction Platform. For educational and informational purposes only.
+          <p className="text-xs text-muted-foreground text-center">
+            {t("landing.footerCopyright")}
           </p>
           <p className="text-xs text-muted-foreground">
-            Not a substitute for professional medical advice.
+            {t("landing.footerDisclaimer")}
           </p>
         </div>
       </footer>

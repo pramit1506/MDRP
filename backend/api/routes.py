@@ -7,12 +7,12 @@ from backend.utils.validators import validate_patient_data, validate_pdf_file
 from backend.utils.exceptions import ValidationError, PDFParsingError, PredictionError
 from backend.utils.logger import get_logger
 from backend.auth.decorators import login_required
-from backend.services.history_service import history_service
+from backend.services.private_history import history_service
 from backend.services.notification_service import notification_service
 from backend.services.pdf_export_service import pdf_export_service
 from backend.services.simulation_service import simulation_service
 from predict import predict_all
-from backend.utils.pdf_parser import extract_with_gemini, extract_with_regex, sanity_check
+from backend.utils.pdf_parser import extract_with_gemini, extract_with_openrouter, extract_with_regex, sanity_check
 
 logger = get_logger("api_routes")
 
@@ -32,14 +32,17 @@ def index():
     return send_from_directory(current_app.config['TEMPLATES_DIR'], "index.html")
 
 @root_bp.route("/predict", methods=["POST"])
+@login_required
 def predict_legacy():
     return _predict_logic()
 
 @root_bp.route("/parse-pdf", methods=["POST"])
+@login_required
 def parse_pdf_legacy():
     return _parse_pdf_logic()
 
 @root_bp.route("/simulate", methods=["POST"])
+@login_required
 def simulate_legacy():
     return _simulate_logic()
 
@@ -118,6 +121,7 @@ def predict_v1():
 
 
 @api_bp.route("/simulate", methods=["POST"])
+@login_required
 def simulate_v1():
     """
     Interactive What-If lifestyle risk reduction simulation
@@ -157,6 +161,14 @@ def parse_pdf_v1():
     return _parse_pdf_logic()
 
 
+@api_bp.route("/history", methods=["DELETE"])
+@login_required
+def clear_history():
+    from flask import g
+    history_service.clear(g.user.user_id)
+    return jsonify(success=True)
+
+
 @api_bp.route("/history", methods=["GET"])
 @login_required
 def get_history_v1():
@@ -189,6 +201,7 @@ def get_history_v1():
     skip = request.args.get("skip", 0, type=int)
     limit = request.args.get("limit", 10, type=int)
     
+    skip, limit = max(skip, 0), min(100, max(limit, 1))
     results, total = history_service.get_history(user_id, skip=skip, limit=limit)
             
     return jsonify({"items": results, "total": total, "skip": skip, "limit": limit}), 200
@@ -296,43 +309,10 @@ def mark_all_notifications_read_v1():
 
 
 @api_bp.route("/logs", methods=["POST"])
+@login_required
 def receive_frontend_logs():
-    """
-    Ingest logs from the frontend
-    """
-    try:
-        data = request.get_json(force=True, silent=True)
-        if not data:
-            return jsonify({"success": False, "error": "No JSON payload"}), 400
+    return "", 204
 
-        level = data.get("level", "info").lower()
-        message = data.get("message", "")
-        context = data.get("context", {})
-
-        log_message = f"[FRONTEND] {message}"
-        
-        # Add a flag to context so we know it's from frontend
-        context["source"] = "frontend"
-        context["client_ip"] = request.remote_addr
-
-        if level == "error":
-            logger.error(log_message, extra=context)
-        elif level == "warn" or level == "warning":
-            logger.warning(log_message, extra=context)
-        elif level == "debug":
-            logger.debug(log_message, extra=context)
-        else:
-            logger.info(log_message, extra=context)
-
-        return jsonify({"success": True}), 200
-    except Exception as e:
-        logger.exception("Failed to ingest frontend logs")
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Implementation Logic
-# ─────────────────────────────────────────────────────────────────────────────
 
 def _predict_logic():
     try:
@@ -347,26 +327,9 @@ def _predict_logic():
         # Proceed to prediction orchestration
         results = predict_all(patient_data)
         
-        # --- Save Prediction to DB via Service & Dispatch Alerts ---
         from flask import g
-        user_id = (getattr(g, "user", None) and g.user.user_id) or request.headers.get("X-User-Id") or data.get("user_id")
-        report_id = data.get("report_id") or data.get("uploaded_report_id")
-        
-        if user_id:
-            try:
-                prediction_id = history_service.save_prediction_result(user_id, results, patient_data, report_id=report_id)
-                results["prediction_id"] = prediction_id
-                notification_service.dispatch_prediction_notifications(user_id, prediction_id, results)
-                logger.info(f"Persisted prediction {prediction_id} for user {user_id}")
-            except Exception as e:
-                logger.error(f"Failed to persist prediction / dispatch notifications: {e}")
-        else:
-            logger.warning("Prediction executed without authenticated user_id; record was not persisted to history")
-        # -----------------------------
-
-        duration_ms = (time.time() - start_time) * 1000
-        
-        logger.info(f"Prediction completed in {duration_ms:.0f} ms | patient_id={patient_data.get('patient_id', 'N/A')}")
+        owner = g.user.user_id
+        results["prediction_id"] = history_service.save_prediction_result(owner, results, patient_data)
 
         return jsonify({
             "success":          True,
@@ -401,8 +364,8 @@ def _predict_logic():
             }
         }), 500
     except Exception as exc:
-        logger.exception("Error in /predict")
-        resp = {"success": False, "error": {"type": "SystemError", "message": str(exc)}}
+        logger.error("Prediction or encrypted storage failed: %s", type(exc).__name__)
+        resp = {"success": False, "error": {"type": "SystemError", "message": "Prediction could not be saved. Check server configuration."}}
         if current_app.config.get("MDRP_DEBUG"):
             resp["trace"] = _tb.format_exc()
         return jsonify(resp), 500
@@ -417,7 +380,7 @@ def _parse_pdf_logic():
         validate_pdf_file(file)
 
         start_time = time.time()
-        logger.info(f"Received PDF upload: {file.filename}")
+
 
         try:
             import pdfplumber
@@ -425,55 +388,38 @@ def _parse_pdf_logic():
             return jsonify({"success": False,
                             "error": {"type": "ConfigurationError", "message": "pdfplumber not installed."}}), 500
 
-        pdf_bytes = file.read()
-        extracted, method = None, "regex"
-
-        # ── Try Gemini first if GOOGLE_API_KEY is set ──────────────────────
-        api_key = current_app.config.get("GOOGLE_API_KEY")
-        if api_key:
-            import io
-            with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-                raw_text = "\n".join(p.extract_text() or "" for p in pdf.pages)
-
-            extracted = extract_with_gemini(raw_text, api_key)
-            if extracted is not None:
-                method = "gemini_ai"
-
-        # ── Regex fallback ─────────────────────────────────────────────────
-        if extracted is None:
-            import io
-            with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-                raw_text = "\n".join(p.extract_text() or "" for p in pdf.pages)
-            extracted = extract_with_regex(raw_text)
-            method = "regex"
-
-        cleaned = sanity_check(extracted)
-        
-        # ── Save Uploaded Report to Database & Notify ──────────────────────
-        from flask import g
-        user_id = (getattr(g, "user", None) and g.user.user_id) or request.headers.get("X-User-Id")
-        report_id = None
+        import io
+        pdf_bytes = file.read(10 * 1024 * 1024 + 1)
+        if len(pdf_bytes) > 10 * 1024 * 1024:
+            raise PDFParsingError("PDF exceeds 10 MB.")
         try:
-            report_id = history_service.save_uploaded_report(
-                clerk_id=user_id,
-                filename=file.filename,
-                parsed_data=cleaned,
-                method=method,
-                file_size=len(pdf_bytes)
-            )
-            if user_id:
-                notification_service.dispatch_pdf_parsed_notification(
-                    clerk_id=user_id,
-                    report_id=report_id,
-                    filename=file.filename,
-                    field_count=len(cleaned),
-                    method=method
-                )
-        except Exception as e:
-            logger.error(f"Failed to persist uploaded report / notify: {e}")
+            with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+                if len(pdf.pages) > 20:
+                    raise PDFParsingError("Use at most 20 pages.")
+                raw_text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+        except PDFParsingError:
+            raise
+        except Exception as exc:
+            raise PDFParsingError("Use a valid, unlocked PDF.") from exc
+        if not raw_text.strip():
+            raise PDFParsingError("No selectable text found. Scans require OCR.")
+        if len(raw_text) > 50000:
+            raise PDFParsingError("Use a shorter report.")
 
-        duration_ms = (time.time() - start_time) * 1000
-        logger.info(f"PDF parsed in {duration_ms:.0f} ms | filename={file.filename} | method={method} | fields_extracted={len(cleaned)}")
+        cleaned = {}
+        for method, key, extract in (
+            ("gemini_ai", "GOOGLE_API_KEY", extract_with_gemini),
+            ("openrouter", "OPENROUTER_API_KEY", extract_with_openrouter),
+        ):
+            if current_app.config.get(key):
+                cleaned = sanity_check(extract(raw_text, current_app.config[key]))
+                if cleaned:
+                    break
+        if not cleaned:
+            method = "regex"
+            cleaned = sanity_check(extract_with_regex(raw_text))
+        if not cleaned:
+            raise PDFParsingError("No supported measurements found. Enter values manually.")
 
         return jsonify({
             "success":    True,
@@ -481,7 +427,7 @@ def _parse_pdf_logic():
             "count":      len(cleaned),
             "all_fields": list(cleaned.keys()),
             "method":     method,
-            "report_id":  report_id,
+            "report_id":  None,
         })
 
     except PDFParsingError as e:

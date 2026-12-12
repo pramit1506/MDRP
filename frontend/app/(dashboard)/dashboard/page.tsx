@@ -11,9 +11,7 @@ import {
   Heart,
   Activity,
   Brain,
-  AlertTriangle,
   ArrowRight,
-  Calendar,
   User as UserIcon,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -21,8 +19,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton, SkeletonCard } from "@/components/ui/skeleton";
 import { useHistory } from "@/hooks/use-predictions";
-import { formatRelativeTime, getCompositeScore } from "@/lib/utils";
-import { getRiskLevel, getRiskBgColor, getRiskLabel } from "@/types";
+import { getCompositeScore } from "@/lib/utils";
+import { getRiskLevel } from "@/types";
+import { useLanguage } from "@/providers/language-provider";
 import {
   BarChart,
   Bar,
@@ -35,8 +34,6 @@ import {
   Pie,
   Cell,
   Legend,
-  LineChart,
-  Line,
   Area,
   AreaChart,
 } from "recharts";
@@ -129,8 +126,9 @@ const PIE_COLORS = ["#3b82f6", "#f59e0b", "#ef4444", "#10b981", "#8b5cf6"];
 export default function DashboardPage() {
   const { user } = useUser();
   const { data: historyData, isLoading } = useHistory({ skip: 0, limit: 20 });
+  const { t, formatRiskLabel, formatRelativeTimeLocalized } = useLanguage();
 
-  const firstName = user?.firstName || user?.username || "there";
+  const firstName = user?.firstName || user?.username || "";
   const predictions = historyData?.items || [];
   const recent5 = predictions.slice(0, 5);
 
@@ -170,18 +168,23 @@ export default function DashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">
-            Good day, {firstName} 👋
+            {firstName
+              ? t("dashboard.greeting", { name: firstName })
+              : t("dashboard.greetingGuest")}
           </h1>
           <p className="text-muted-foreground mt-1">
             {totalPredictions > 0
-              ? `You have ${totalPredictions} prediction${totalPredictions !== 1 ? "s" : ""} on record.`
-              : "Run your first disease risk prediction to get started."}
+              ? t("dashboard.predictionSummary", {
+                  count: totalPredictions,
+                  plural: totalPredictions !== 1 ? "s" : "",
+                })
+              : t("dashboard.noPredictionsPrompt")}
           </p>
         </div>
         <Link href="/predictions/new">
           <Button size="lg" className="group">
             <PlusCircle className="h-5 w-5" />
-            New Prediction
+            {t("dashboard.newPredictionBtn")}
             <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
           </Button>
         </Link>
@@ -190,10 +193,34 @@ export default function DashboardPage() {
       {/* Quick Actions */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { href: "/predictions/new", icon: PlusCircle, label: "New Prediction", color: "text-blue-600", bg: "bg-blue-600/10" },
-          { href: "/upload", icon: Upload, label: "Upload PDF", color: "text-emerald-600", bg: "bg-emerald-600/10" },
-          { href: "/history", icon: History, label: "View History", color: "text-purple-600", bg: "bg-purple-600/10" },
-          { href: "/profile", icon: UserIcon, label: "Account Profile", color: "text-amber-600", bg: "bg-amber-600/10" },
+          {
+            href: "/predictions/new",
+            icon: PlusCircle,
+            label: t("dashboard.quickActionNew"),
+            color: "text-blue-600",
+            bg: "bg-blue-600/10",
+          },
+          {
+            href: "/upload",
+            icon: Upload,
+            label: t("dashboard.quickActionUpload"),
+            color: "text-emerald-600",
+            bg: "bg-emerald-600/10",
+          },
+          {
+            href: "/history",
+            icon: History,
+            label: t("dashboard.quickActionHistory"),
+            color: "text-purple-600",
+            bg: "bg-purple-600/10",
+          },
+          {
+            href: "/profile",
+            icon: UserIcon,
+            label: t("dashboard.quickActionProfile"),
+            color: "text-amber-600",
+            bg: "bg-amber-600/10",
+          },
         ].map((action) => (
           <Link key={action.href} href={action.href}>
             <Card className="card-hover cursor-pointer h-full">
@@ -219,33 +246,33 @@ export default function DashboardPage() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             icon={Activity}
-            title="Total Predictions"
+            title={t("dashboard.statTotal")}
             value={totalPredictions}
-            subtitle="All time"
+            subtitle={t("dashboard.statTotalSub")}
             color="text-blue-600"
             bg="bg-blue-600/10"
           />
           <StatCard
             icon={Heart}
-            title="Avg Heart Risk"
+            title={t("dashboard.statHeart")}
             value={`${avgHeart.toFixed(1)}%`}
-            subtitle="Across all predictions"
+            subtitle={t("dashboard.statHeartSub")}
             color="text-red-500"
             bg="bg-red-500/10"
           />
           <StatCard
             icon={Brain}
-            title="Avg Diabetes Risk"
+            title={t("dashboard.statDiabetes")}
             value={`${avgDiabetes.toFixed(1)}%`}
-            subtitle="Across all predictions"
+            subtitle={t("dashboard.statDiabetesSub")}
             color="text-amber-500"
             bg="bg-amber-500/10"
           />
           <StatCard
             icon={Activity}
-            title="Avg Kidney Risk"
+            title={t("dashboard.statKidney")}
             value={`${avgKidney.toFixed(1)}%`}
-            subtitle="Across all predictions"
+            subtitle={t("dashboard.statKidneySub")}
             color="text-blue-500"
             bg="bg-blue-500/10"
           />
@@ -258,13 +285,15 @@ export default function DashboardPage() {
           {/* Risk Trend */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Risk Score Trends</CardTitle>
-              <CardDescription>Your last {Math.min(10, predictions.length)} predictions</CardDescription>
+              <CardTitle className="text-base">{t("dashboard.chartTrendsTitle")}</CardTitle>
+              <CardDescription>
+                {t("dashboard.chartTrendsDesc", { count: Math.min(10, predictions.length) })}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               {trendData.length < 2 ? (
                 <div className="h-48 flex items-center justify-center text-muted-foreground text-sm">
-                  Run more predictions to see trends
+                  {t("dashboard.chartTrendsEmpty")}
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height={200}>
@@ -294,15 +323,15 @@ export default function DashboardPage() {
           {/* Health Condition Distribution */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Health Condition Distribution</CardTitle>
+              <CardTitle className="text-base">{t("dashboard.chartConditionTitle")}</CardTitle>
               <CardDescription>
-                {predictions[0] ? "From most recent prediction" : "No data yet"}
+                {predictions[0] ? t("dashboard.chartConditionDesc") : t("dashboard.chartConditionEmpty")}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {latestConditions.length === 0 ? (
                 <div className="h-48 flex items-center justify-center text-muted-foreground text-sm">
-                  Run a prediction to see condition analysis
+                  {t("dashboard.chartConditionEmpty")}
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height={200}>
@@ -334,13 +363,13 @@ export default function DashboardPage() {
       <Card>
         <CardHeader className="flex-row items-center justify-between">
           <div>
-            <CardTitle className="text-base">Recent Predictions</CardTitle>
-            <CardDescription>Your latest health assessments</CardDescription>
+            <CardTitle className="text-base">{t("dashboard.recentTitle")}</CardTitle>
+            <CardDescription>{t("dashboard.recentDesc")}</CardDescription>
           </div>
           {totalPredictions > 5 && (
             <Link href="/history">
               <Button variant="ghost" size="sm">
-                View all <ArrowRight className="h-4 w-4 ml-1" />
+                {t("common.viewAll")} <ArrowRight className="h-4 w-4 ml-1" />
               </Button>
             </Link>
           )}
@@ -357,14 +386,14 @@ export default function DashboardPage() {
               <div className="h-16 w-16 rounded-2xl bg-muted flex items-center justify-center mb-4">
                 <Activity className="h-8 w-8 text-muted-foreground" />
               </div>
-              <h3 className="font-semibold mb-1">No predictions yet</h3>
+              <h3 className="font-semibold mb-1">{t("dashboard.recentEmptyTitle")}</h3>
               <p className="text-muted-foreground text-sm mb-6 max-w-xs">
-                Start your first disease risk assessment to see your results here.
+                {t("dashboard.recentEmptyDesc")}
               </p>
               <Link href="/predictions/new">
                 <Button>
                   <PlusCircle className="h-4 w-4 mr-2" />
-                  Run First Prediction
+                  {t("dashboard.recentEmptyBtn")}
                 </Button>
               </Link>
             </div>
@@ -389,10 +418,10 @@ export default function DashboardPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <Badge variant={level as "low" | "moderate" | "high" | "critical"} className="text-[10px]">
-                          {getRiskLabel(level)}
+                          {formatRiskLabel(level)}
                         </Badge>
                         <span className="text-xs text-muted-foreground">
-                          {formatRelativeTime(prediction.created_at)}
+                          {formatRelativeTimeLocalized(prediction.created_at)}
                         </span>
                       </div>
                       <div className="flex gap-4 text-sm">

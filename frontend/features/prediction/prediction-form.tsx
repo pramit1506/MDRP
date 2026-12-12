@@ -10,11 +10,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import {
   User, Activity, FlaskConical, ClipboardList, CheckCircle2,
-  ChevronLeft, ChevronRight, Info, Calculator, Upload, FileText, Sparkles, Loader2, X
+  ChevronLeft, ChevronRight, Info, Calculator, Upload, Loader2, X
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -27,6 +26,7 @@ import { parsePdf, validatePdfFile } from "@/services/upload.service";
 import { calculateBMI } from "@/lib/utils";
 import { predictionSchema, type PredictionFormData } from "@/schemas/prediction.schema";
 import type { ParsedPdfFields } from "@/types";
+import { useLanguage } from "@/providers/language-provider";
 
 // ─── Form Field with Tooltip ──────────────────────────────────────────────────
 
@@ -45,12 +45,15 @@ function FieldWithTooltip({
   children: React.ReactNode;
   optional?: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-1.5">
         <Label className="text-sm">{label}</Label>
         {optional && (
-          <span className="text-[10px] text-muted-foreground font-normal">(optional)</span>
+          <span className="text-[10px] text-muted-foreground font-normal">
+            ({t("common.optional")})
+          </span>
         )}
         {tooltip && (
           <Tooltip>
@@ -112,43 +115,46 @@ function NumericInput({
   );
 }
 
-// ─── Steps Config ─────────────────────────────────────────────────────────────
-
-const STEPS = [
-  { id: 1, title: "Basic Info", icon: User, description: "Personal details" },
-  { id: 2, title: "Vital Signs", icon: Activity, description: "Blood pressure & vitals" },
-  { id: 3, title: "Lab Results", icon: FlaskConical, description: "Blood work values" },
-  { id: 4, title: "Medical History", icon: ClipboardList, description: "Conditions & symptoms" },
-  { id: 5, title: "Review", icon: CheckCircle2, description: "Submit prediction" },
-];
-
 // ─── Step 1: Basic Info ───────────────────────────────────────────────────────
 
 function Step1({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> }) {
   const { register, watch, setValue, formState: { errors } } = form;
+  const { t } = useLanguage();
   const heightCm = watch("height_cm");
   const weightKg = watch("weight_kg");
   const sex = watch("sex");
 
   const bmi = heightCm && weightKg ? calculateBMI(heightCm, weightKg) : undefined;
 
+  const getBmiCategoryLabel = (b: number) => {
+    if (b < 18.5) return t("predictionForm.bmiUnderweight");
+    if (b < 25) return t("predictionForm.bmiNormal");
+    if (b < 30) return t("predictionForm.bmiOverweight");
+    return t("predictionForm.bmiObese");
+  };
+
   return (
     <div className="grid sm:grid-cols-2 gap-5">
       <div className="sm:col-span-2">
-        <FieldWithTooltip label="Full Name" optional>
+        <FieldWithTooltip label={t("predictionForm.patientName")} optional>
           <Input
             {...register("patient_name")}
-            placeholder="John Doe"
+            placeholder={t("predictionForm.patientNamePlaceholder")}
             error={errors.patient_name?.message}
           />
         </FieldWithTooltip>
       </div>
 
-      <FieldWithTooltip label="Age" tooltip="Your current age in years" unit="years" optional={false}>
+      <FieldWithTooltip
+        label={t("predictionForm.age")}
+        tooltip={t("predictionForm.ageTooltip")}
+        unit={t("predictionForm.age")}
+        optional={false}
+      >
         <NumericInput
           value={watch("age")}
           onChange={(v) => setValue("age", v as number)}
-          placeholder="25"
+          placeholder={t("predictionForm.agePlaceholder")}
           min={1}
           max={120}
           step="1"
@@ -156,17 +162,17 @@ function Step1({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
         />
       </FieldWithTooltip>
 
-      <FieldWithTooltip label="Gender" optional={false}>
+      <FieldWithTooltip label={t("predictionForm.gender")} optional={false}>
         <Select
           value={sex}
           onValueChange={(v) => setValue("sex", v as "0" | "1")}
         >
           <SelectTrigger>
-            <SelectValue placeholder="Select gender" />
+            <SelectValue placeholder={t("predictionForm.genderPlaceholder")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="1">Male</SelectItem>
-            <SelectItem value="0">Female</SelectItem>
+            <SelectItem value="1">{t("predictionForm.male")}</SelectItem>
+            <SelectItem value="0">{t("predictionForm.female")}</SelectItem>
           </SelectContent>
         </Select>
         {errors.sex && <p className="text-xs text-red-500 mt-1">{errors.sex.message}</p>}
@@ -174,9 +180,8 @@ function Step1({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
 
       {sex === "0" && (
         <FieldWithTooltip
-          label="Number of Pregnancies"
-          tooltip="Number of times pregnant (used for diabetes risk)"
-          unit="times"
+          label={t("predictionForm.pregnancies")}
+          tooltip={t("predictionForm.pregnanciesTooltip")}
         >
           <NumericInput
             value={watch("preg")}
@@ -189,7 +194,11 @@ function Step1({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
         </FieldWithTooltip>
       )}
 
-      <FieldWithTooltip label="Height" tooltip="Your height in centimeters" unit="cm">
+      <FieldWithTooltip
+        label={t("predictionForm.height")}
+        tooltip={t("predictionForm.heightTooltip")}
+        unit="cm"
+      >
         <NumericInput
           value={heightCm}
           onChange={(v) => {
@@ -204,7 +213,11 @@ function Step1({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
         />
       </FieldWithTooltip>
 
-      <FieldWithTooltip label="Weight" tooltip="Your weight in kilograms" unit="kg">
+      <FieldWithTooltip
+        label={t("predictionForm.weight")}
+        tooltip={t("predictionForm.weightTooltip")}
+        unit="kg"
+      >
         <NumericInput
           value={weightKg}
           onChange={(v) => {
@@ -224,17 +237,19 @@ function Step1({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
           <div className="flex items-center gap-3 p-4 rounded-xl bg-blue-600/5 border border-blue-200/50 dark:border-blue-800/30">
             <Calculator className="h-5 w-5 text-blue-600 shrink-0" />
             <div>
-              <span className="font-semibold text-blue-600">Calculated BMI: {bmi}</span>
+              <span className="font-semibold text-blue-600">
+                {t("predictionForm.calculatedBmi")}: {bmi}
+              </span>
               <span className="text-muted-foreground text-sm ml-2">
-                ({bmi < 18.5 ? "Underweight" : bmi < 25 ? "Normal" : bmi < 30 ? "Overweight" : "Obese"})
+                ({getBmiCategoryLabel(bmi)})
               </span>
             </div>
           </div>
         </div>
       ) : (
         <FieldWithTooltip
-          label="BMI"
-          tooltip="Body Mass Index — enter directly if you know it (or provide height/weight above)"
+          label={t("predictionForm.bmiDirect")}
+          tooltip={t("predictionForm.bmiTooltip")}
           unit="kg/m²"
         >
           <NumericInput
@@ -256,12 +271,13 @@ function Step1({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
 
 function Step2({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> }) {
   const { watch, setValue, formState: { errors } } = form;
+  const { t } = useLanguage();
 
   return (
     <div className="grid sm:grid-cols-2 gap-5">
       <FieldWithTooltip
-        label="Systolic Blood Pressure"
-        tooltip="The top number in a blood pressure reading (e.g., 120 in 120/80). Measures pressure during heartbeat."
+        label={t("predictionForm.restingBp")}
+        tooltip={t("predictionForm.restingBpTooltip")}
         unit="mmHg"
       >
         <NumericInput
@@ -276,8 +292,8 @@ function Step2({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
       </FieldWithTooltip>
 
       <FieldWithTooltip
-        label="Diastolic Blood Pressure"
-        tooltip="The bottom number in a blood pressure reading (e.g., 80 in 120/80). Measures pressure between heartbeats."
+        label={`${t("predictionForm.restingBp")} (Diastolic)`}
+        tooltip={t("predictionForm.restingBpTooltip")}
         unit="mmHg"
       >
         <NumericInput
@@ -292,8 +308,8 @@ function Step2({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
       </FieldWithTooltip>
 
       <FieldWithTooltip
-        label="Maximum Heart Rate"
-        tooltip="The highest heart rate you have achieved during exercise or stress testing (thalach)."
+        label={t("predictionForm.maxHeartRate")}
+        tooltip={t("predictionForm.maxHeartRateTooltip")}
         unit="bpm"
       >
         <NumericInput
@@ -314,21 +330,22 @@ function Step2({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
 
 function Step3({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> }) {
   const { watch, setValue, formState: { errors } } = form;
+  const { t } = useLanguage();
 
   const labFields = [
-    { key: "glucose", label: "Fasting Blood Sugar", tooltip: "Blood glucose level after at least 8 hours of fasting (FBS/FPG)", unit: "mg/dL", placeholder: "95" },
-    { key: "bgr", label: "Post-Prandial Glucose", tooltip: "Blood glucose measured 2 hours after a meal (PPBS/RBS). Different from fasting glucose.", unit: "mg/dL", placeholder: "115" },
-    { key: "hba1c", label: "HbA1c", tooltip: "Glycated hemoglobin — reflects average blood sugar over 2-3 months. Normal: <5.7%", unit: "%", placeholder: "5.3" },
-    { key: "insulin", label: "Insulin", tooltip: "Fasting serum insulin level", unit: "µU/mL", placeholder: "10" },
-    { key: "chol", label: "Total Cholesterol", tooltip: "Total serum cholesterol from lipid panel. Desirable: <200 mg/dL", unit: "mg/dL", placeholder: "175" },
-    { key: "ldl", label: "LDL Cholesterol", tooltip: "Low-density lipoprotein — 'bad' cholesterol. Optimal: <100 mg/dL", unit: "mg/dL", placeholder: "90" },
-    { key: "hdl", label: "HDL Cholesterol", tooltip: "High-density lipoprotein — 'good' cholesterol. Good: >60 mg/dL", unit: "mg/dL", placeholder: "55" },
-    { key: "triglycerides", label: "Triglycerides", tooltip: "Blood fat levels from lipid panel. Normal: <150 mg/dL", unit: "mg/dL", placeholder: "115" },
-    { key: "sc", label: "Serum Creatinine", tooltip: "Kidney filtration marker. Normal range: 0.7–1.2 mg/dL (men), 0.5–1.0 (women)", unit: "mg/dL", placeholder: "0.9" },
-    { key: "bu", label: "Blood Urea (BUN)", tooltip: "Blood urea nitrogen — kidney waste marker. Normal: 7–20 mg/dL", unit: "mg/dL", placeholder: "14" },
-    { key: "sod", label: "Sodium", tooltip: "Serum sodium from metabolic panel. Normal: 135–145 mEq/L", unit: "mEq/L", placeholder: "140" },
-    { key: "pot", label: "Potassium", tooltip: "Serum potassium. Normal: 3.5–5.0 mEq/L", unit: "mEq/L", placeholder: "4.0" },
-    { key: "egfr", label: "eGFR", tooltip: "Estimated Glomerular Filtration Rate — measures kidney function. Normal: >90 mL/min/1.73m²", unit: "mL/min", placeholder: "95" },
+    { key: "glucose", label: t("predictionForm.fastingGlucose"), tooltip: t("predictionForm.fastingGlucoseTooltip"), unit: "mg/dL", placeholder: "95" },
+    { key: "bgr", label: t("predictionForm.postPrandialGlucose"), tooltip: t("predictionForm.postPrandialGlucoseTooltip"), unit: "mg/dL", placeholder: "115" },
+    { key: "hba1c", label: t("predictionForm.hba1c"), tooltip: t("predictionForm.hba1cTooltip"), unit: "%", placeholder: "5.3" },
+    { key: "insulin", label: t("predictionForm.insulin"), tooltip: t("predictionForm.insulinTooltip"), unit: "µU/mL", placeholder: "10" },
+    { key: "chol", label: t("predictionForm.cholesterol"), tooltip: t("predictionForm.cholesterolTooltip"), unit: "mg/dL", placeholder: "175" },
+    { key: "ldl", label: "LDL Cholesterol", tooltip: "Low-density lipoprotein. Optimal: <100 mg/dL", unit: "mg/dL", placeholder: "90" },
+    { key: "hdl", label: "HDL Cholesterol", tooltip: "High-density lipoprotein. Good: >60 mg/dL", unit: "mg/dL", placeholder: "55" },
+    { key: "triglycerides", label: "Triglycerides", tooltip: "Blood fat levels. Normal: <150 mg/dL", unit: "mg/dL", placeholder: "115" },
+    { key: "sc", label: t("predictionForm.creatinine"), tooltip: t("predictionForm.creatinineTooltip"), unit: "mg/dL", placeholder: "0.9" },
+    { key: "bu", label: t("predictionForm.bloodUrea"), tooltip: t("predictionForm.bloodUreaTooltip"), unit: "mg/dL", placeholder: "14" },
+    { key: "sod", label: t("predictionForm.sodium"), tooltip: t("predictionForm.sodiumTooltip"), unit: "mEq/L", placeholder: "140" },
+    { key: "pot", label: t("predictionForm.potassium"), tooltip: t("predictionForm.potassiumTooltip"), unit: "mEq/L", placeholder: "4.0" },
+    { key: "egfr", label: t("predictionForm.egfr"), tooltip: t("predictionForm.egfrTooltip"), unit: "mL/min", placeholder: "95" },
   ] as const;
 
   return (
@@ -357,13 +374,14 @@ function Step3({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
 
 function Step4({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> }) {
   const { watch, setValue } = form;
+  const { t } = useLanguage();
 
   const binaryFields = [
-    { key: "htn", label: "Hypertension", description: "High blood pressure diagnosis" },
-    { key: "dm", label: "Diabetes Mellitus", description: "Diabetes diagnosis (pre-existing)" },
-    { key: "cad", label: "Coronary Artery Disease", description: "CAD or history of heart disease" },
-    { key: "pe", label: "Pedal Edema", description: "Swelling in feet or ankles" },
-    { key: "ane", label: "Anemia", description: "Low red blood cells or hemoglobin" },
+    { key: "htn", label: t("predictionForm.hypertensionHistory"), description: "High BP diagnosis" },
+    { key: "dm", label: t("predictionForm.diabetesHistory"), description: "Pre-existing diabetes diagnosis" },
+    { key: "cad", label: t("predictionForm.cadHistory"), description: "CAD or history of heart conditions" },
+    { key: "pe", label: t("predictionForm.pedalEdema"), description: "Swelling in feet or ankles" },
+    { key: "ane", label: t("predictionForm.anemia"), description: "Low red blood cells or hemoglobin" },
   ] as const;
 
   return (
@@ -394,7 +412,7 @@ function Step4({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
                         : "bg-background text-muted-foreground border-border hover:border-foreground"
                     }`}
                   >
-                    {v === "1" ? "Yes" : "No"}
+                    {v === "1" ? t("common.yes") : t("common.no")}
                   </button>
                 ))}
               </div>
@@ -406,13 +424,15 @@ function Step4({ form }: { form: ReturnType<typeof useForm<PredictionFormData>> 
       {/* Appetite */}
       <div className="flex items-start justify-between p-4 rounded-xl border border-border/50 hover:border-border transition-colors">
         <div>
-          <div className="text-sm font-medium">Appetite</div>
-          <div className="text-xs text-muted-foreground">Current appetite status (Good / Poor)</div>
+          <div className="text-sm font-medium">{t("predictionForm.appetite")}</div>
+          <div className="text-xs text-muted-foreground">
+            {t("predictionForm.appetiteGood")} / {t("predictionForm.appetitePoor")}
+          </div>
         </div>
         <div className="flex gap-2">
           {([
-            { v: "1", label: "Good" },
-            { v: "0", label: "Poor" },
+            { v: "1", label: t("predictionForm.appetiteGood") },
+            { v: "0", label: t("predictionForm.appetitePoor") },
           ] as const).map(({ v, label }) => (
             <button
               key={v}
@@ -441,32 +461,39 @@ function Step5({ form, onSubmit, isLoading }: {
   isLoading: boolean;
 }) {
   const values = form.getValues();
+  const { t } = useLanguage();
 
   const reviewGroups = [
     {
-      label: "Basic Info",
+      label: t("predictionForm.reviewBasic"),
       fields: [
-        { label: "Name", value: values.patient_name || "Not provided" },
-        { label: "Age", value: values.age ? `${values.age} years` : "Not provided" },
-        { label: "Gender", value: values.sex === "1" ? "Male" : values.sex === "0" ? "Female" : "Not provided" },
-        { label: "BMI", value: values.bmi ? `${values.bmi} kg/m²` : "Not provided" },
+        { label: t("predictionForm.patientName"), value: values.patient_name || t("common.notAvailable") },
+        { label: t("predictionForm.age"), value: values.age ? `${values.age}` : t("common.notAvailable") },
+        {
+          label: t("predictionForm.gender"),
+          value: values.sex === "1" ? t("predictionForm.male") : values.sex === "0" ? t("predictionForm.female") : t("common.notAvailable"),
+        },
+        { label: t("predictionForm.bmiDirect"), value: values.bmi ? `${values.bmi} kg/m²` : t("common.notAvailable") },
       ],
     },
     {
-      label: "Vital Signs",
+      label: t("predictionForm.reviewVitals"),
       fields: [
-        { label: "Blood Pressure", value: values.systolic_bp && values.diastolic_bp ? `${values.systolic_bp}/${values.diastolic_bp} mmHg` : "Not provided" },
-        { label: "Max Heart Rate", value: values.thalach ? `${values.thalach} bpm` : "Not provided" },
+        {
+          label: t("predictionForm.restingBp"),
+          value: values.systolic_bp && values.diastolic_bp ? `${values.systolic_bp}/${values.diastolic_bp} mmHg` : t("common.notAvailable"),
+        },
+        { label: t("predictionForm.maxHeartRate"), value: values.thalach ? `${values.thalach} bpm` : t("common.notAvailable") },
       ],
     },
     {
-      label: "Lab Results",
+      label: t("predictionForm.reviewLab"),
       fields: [
-        { label: "Fasting Glucose", value: values.glucose ? `${values.glucose} mg/dL` : "Not provided" },
-        { label: "HbA1c", value: values.hba1c ? `${values.hba1c}%` : "Not provided" },
-        { label: "Cholesterol", value: values.chol ? `${values.chol} mg/dL` : "Not provided" },
-        { label: "Creatinine", value: values.sc ? `${values.sc} mg/dL` : "Not provided" },
-        { label: "eGFR", value: values.egfr ? `${values.egfr} mL/min` : "Not provided" },
+        { label: t("predictionForm.fastingGlucose"), value: values.glucose ? `${values.glucose} mg/dL` : t("common.notAvailable") },
+        { label: t("predictionForm.hba1c"), value: values.hba1c ? `${values.hba1c}%` : t("common.notAvailable") },
+        { label: t("predictionForm.cholesterol"), value: values.chol ? `${values.chol} mg/dL` : t("common.notAvailable") },
+        { label: t("predictionForm.creatinine"), value: values.sc ? `${values.sc} mg/dL` : t("common.notAvailable") },
+        { label: t("predictionForm.egfr"), value: values.egfr ? `${values.egfr} mL/min` : t("common.notAvailable") },
       ],
     },
   ];
@@ -476,9 +503,8 @@ function Step5({ form, onSubmit, isLoading }: {
       <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-200/50 dark:border-amber-800/30 flex gap-3">
         <Info className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
         <div className="text-sm">
-          <p className="font-medium text-amber-600">About Default Values</p>
-          <p className="text-muted-foreground mt-0.5">
-            Missing fields will be filled with clinically safe defaults. More data leads to more accurate predictions.
+          <p className="font-medium text-amber-600">
+            {t("predictionResult.usedDefaultsNote")}
           </p>
         </div>
       </div>
@@ -492,7 +518,7 @@ function Step5({ form, onSubmit, isLoading }: {
             {group.fields.map((field) => (
               <div key={field.label} className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/30">
                 <span className="text-sm text-muted-foreground">{field.label}</span>
-                <span className={`text-sm font-medium ${field.value === "Not provided" ? "text-muted-foreground" : ""}`}>
+                <span className={`text-sm font-medium ${field.value === t("common.notAvailable") ? "text-muted-foreground" : ""}`}>
                   {field.value}
                 </span>
               </div>
@@ -507,7 +533,7 @@ function Step5({ form, onSubmit, isLoading }: {
         size="xl"
         className="w-full mt-4"
       >
-        {isLoading ? "Analyzing..." : "Run Disease Risk Prediction"}
+        {isLoading ? t("predictionForm.calculating") : t("predictionForm.submitPrediction")}
       </Button>
     </div>
   );
@@ -554,8 +580,17 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
   const [step, setStep] = useState(1);
   const router = useRouter();
   const { getToken } = useAuth();
+  const { t } = useLanguage();
   const { mutateAsync: predict, isPending } = usePredictMutation();
   const prefillValues = useMemo(() => mapPdfPrefill(prefillData), [prefillData]);
+
+  const stepsConfig = useMemo(() => [
+    { id: 1, title: t("predictionForm.step1Title"), icon: User, description: t("predictionForm.step1Desc") },
+    { id: 2, title: t("predictionForm.step2Title"), icon: Activity, description: t("predictionForm.step2Desc") },
+    { id: 3, title: t("predictionForm.step3Title"), icon: FlaskConical, description: t("predictionForm.step3Desc") },
+    { id: 4, title: t("predictionForm.step4Title"), icon: ClipboardList, description: t("predictionForm.step4Desc") },
+    { id: 5, title: t("predictionForm.step5Title"), icon: CheckCircle2, description: t("predictionForm.step5Desc") },
+  ], [t]);
 
   // Inline PDF upload state
   const [isUploadingPdf, setIsUploadingPdf] = useState(false);
@@ -597,12 +632,14 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
         setPdfSuccessBanner({
           filename: file.name,
           count: res.count,
-          method: res.method === "gemini_ai" ? "Gemini AI" : "Pattern Matching",
+          method: res.method === "openrouter" ? "OpenRouter" : res.method === "gemini_ai" ? "Gemini AI" : "Pattern Matching",
         });
         toast.success(`Extracted ${res.count} biomarkers from ${file.name}!`);
       }
-    } catch (e: any) {
-      toast.error(e?.response?.data?.error?.message || "Failed to parse PDF report");
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { error?: { message?: string } } } })
+        ?.response?.data?.error?.message || "Failed to parse PDF report";
+      toast.error(msg);
     } finally {
       setIsUploadingPdf(false);
     }
@@ -681,19 +718,19 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("uploaded_report_id");
       }
+      toast.success(t("predictionForm.successMessage"));
       if (result.success && result.prediction_id) {
         router.push(`/history/${result.prediction_id}`);
       } else if (result.success) {
-        // Store result in sessionStorage for display
         sessionStorage.setItem("latest_prediction", JSON.stringify(result));
         router.push("/predictions/result");
       }
     } catch {
       // Error handled in hook
     }
-  }, [form, predict, router]);
+  }, [form, predict, router, t]);
 
-  const progress = (step / STEPS.length) * 100;
+  const progress = (step / stepsConfig.length) * 100;
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -718,10 +755,10 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-foreground">
-                {isUploadingPdf ? "Parsing lab report with AI..." : "Have a lab report PDF? Drop it here"}
+                {isUploadingPdf ? t("upload.extracting") : t("upload.dropPrompt")}
               </p>
               <p className="text-[11px] text-muted-foreground truncate">
-                Auto-fills blood pressure, glucose, lipids, and kidney values instantly with Gemini AI.
+                {t("upload.dropSubtext")}
               </p>
             </div>
             <Button
@@ -731,7 +768,7 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
               disabled={isUploadingPdf}
               className="text-xs shrink-0"
             >
-              Browse PDF
+              PDF
             </Button>
           </div>
         </div>
@@ -743,11 +780,11 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
             <span>
-              <strong>{pdfSuccessBanner.count} biomarkers extracted</strong> from{" "}
+              <strong>{t("upload.fieldsExtracted", { count: pdfSuccessBanner.count })}</strong>{" "}
               <span className="font-mono text-emerald-700 dark:text-emerald-400">
                 {pdfSuccessBanner.filename}
               </span>{" "}
-              via {pdfSuccessBanner.method}. Form fields pre-filled!
+              ({pdfSuccessBanner.method})
             </span>
           </div>
           <Button
@@ -764,7 +801,7 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
       {/* Progress Header */}
       <div className="mb-8">
         <div className="flex items-center justify-between mb-4">
-          {STEPS.map((s) => (
+          {stepsConfig.map((s) => (
             <button
               key={s.id}
               onClick={() => s.id < step && setStep(s.id)}
@@ -795,8 +832,10 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
         </div>
         <Progress value={progress} className="h-1.5" />
         <div className="flex items-center justify-between mt-2 text-xs text-muted-foreground">
-          <span>Step {step} of {STEPS.length}</span>
-          <span>{STEPS[step - 1].description}</span>
+          <span>
+            {t("history.pageOf", { current: step, total: stepsConfig.length })}
+          </span>
+          <span>{stepsConfig[step - 1].description}</span>
         </div>
       </div>
 
@@ -805,12 +844,12 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             {(() => {
-              const S = STEPS[step - 1];
+              const S = stepsConfig[step - 1];
               return <S.icon className="h-5 w-5 text-blue-600" />;
             })()}
-            {STEPS[step - 1].title}
+            {stepsConfig[step - 1].title}
           </CardTitle>
-          <CardDescription>{STEPS[step - 1].description}</CardDescription>
+          <CardDescription>{stepsConfig[step - 1].description}</CardDescription>
         </CardHeader>
         <CardContent>
           <AnimatePresence mode="wait">
@@ -839,10 +878,10 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
                 disabled={step === 1}
               >
                 <ChevronLeft className="h-4 w-4 mr-1" />
-                Back
+                {t("common.back")}
               </Button>
               <Button onClick={handleNext}>
-                Next
+                {t("common.next")}
                 <ChevronRight className="h-4 w-4 ml-1" />
               </Button>
             </div>

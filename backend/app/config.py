@@ -4,6 +4,7 @@ class ConfigError(Exception):
     pass
 
 class BaseConfig:
+    HISTORY_KEY = os.getenv("HISTORY_KEY")
     # Base Directories
     BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -12,7 +13,7 @@ class BaseConfig:
     # App Settings
     VERSION = "1.0.0"
     PORT = int(os.environ.get("PORT", 5000))
-    MAX_CONTENT_LENGTH = 8 * 1024 * 1024  # 8 MB
+    MAX_CONTENT_LENGTH = 11 * 1024 * 1024  # Allow multipart overhead
 
     # Model paths - strictly from env variables or fallback to a known models directory
     MODELS_DIR = os.environ.get("MODELS_DIR", os.path.join(os.path.dirname(BASE_DIR), "models"))
@@ -32,6 +33,8 @@ class BaseConfig:
     KIDNEY_FEATURES_PATH = os.environ.get("KIDNEY_FEATURES_PATH", os.path.join(MODELS_DIR, "kidney_features.pkl"))
 
     # Required API Keys & Secrets
+    FRONTEND_URL = os.getenv("FRONTEND_URL", "").rstrip("/")
+    OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
     GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY")
     CLERK_SECRET_KEY = os.environ.get("CLERK_SECRET_KEY")
     CLERK_PUBLISHABLE_KEY = os.environ.get("CLERK_PUBLISHABLE_KEY")
@@ -41,9 +44,7 @@ class BaseConfig:
     @classmethod
     def validate(cls):
         required_vars = [
-            "GOOGLE_API_KEY",
-            "CLERK_SECRET_KEY", 
-            "CLERK_PUBLISHABLE_KEY",
+            "FRONTEND_URL",
             "CLERK_JWT_ISSUER",
             "CLERK_FRONTEND_API",
             "DATABASE_URL"
@@ -64,6 +65,8 @@ class DevelopmentConfig(BaseConfig):
 
 
 class TestingConfig(BaseConfig):
+    HISTORY_KEY = os.urandom(32).hex()
+    OPENROUTER_API_KEY = None
     TESTING = True
     MDRP_DEBUG = True
     DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "sqlite:///:memory:")
@@ -86,6 +89,8 @@ class ProductionConfig(BaseConfig):
     @classmethod
     def validate(cls):
         super().validate()
+        if len(bytes.fromhex(cls.HISTORY_KEY or "")) != 32:
+            raise ConfigError("Set HISTORY_KEY to 32 random bytes encoded as hex")
 
 
 def get_config():

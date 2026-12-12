@@ -107,31 +107,36 @@ class SuggestionService:
         api_key = None
         try:
             api_key = current_app.config.get("GOOGLE_API_KEY")
+            backup = current_app.config.get("OPENROUTER_API_KEY")
         except RuntimeError:
             # When called outside Flask request context (e.g. testing or CLI)
             import os
             api_key = os.environ.get("GOOGLE_API_KEY")
+            backup = os.getenv("OPENROUTER_API_KEY")
 
-        if api_key and api_key != "mock_key":
+        for provider, key in (("gemini_ai", api_key), ("openrouter", backup)):
+            if not key or key == "mock_key":
+                continue
             try:
-                suggestions = self._generate_with_gemini(api_key, prediction_results, patient_data, explainability)
-                if suggestions:
-                    suggestions["generated_by"] = "gemini_ai"
+                suggestions = self._generate_ai(key, prediction_results, patient_data, explainability, provider)
+                if isinstance(suggestions, dict) and isinstance(suggestions.get("lifestyle_suggestions"), list):
+                    suggestions["generated_by"] = provider
                     return suggestions
-            except Exception as e:
-                self.logger.warning(f"Gemini suggestion generation failed: {e}. Falling back to rule-based engine.")
+            except Exception:
+                self.logger.warning("Suggestion provider unavailable: %s", provider)
 
         # Fallback to deterministic clinical rule-based suggestions
         fallback = self._generate_fallback_suggestions(prediction_results, patient_data, explainability)
         fallback["generated_by"] = "clinical_rules"
         return fallback
 
-    def _generate_with_gemini(
+    def _generate_ai(
         self,
         api_key: str,
         results: Dict[str, Any],
         patient_data: Dict[str, Any],
-        explainability: Optional[Dict[str, Any]]
+        explainability: Optional[Dict[str, Any]],
+        provider: str,
     ) -> Optional[Dict[str, Any]]:
         from google import genai as google_genai
 
@@ -183,9 +188,14 @@ class SuggestionService:
             top_risk_factors=top_factors_str
         )
 
-        client = google_genai.Client(api_key=api_key)
+        if provider == "openrouter":
+            from backend.utils.pdf_parser import free_completion
+            return free_completion(prompt, api_key)
+
+        import os
+        client = google_genai.Client(api_key=api_key, http_options={"timeout": 20000})
         response = client.models.generate_content(
-            model="gemini-3-flash-preview",
+            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite"),
             contents=prompt,
         )
 

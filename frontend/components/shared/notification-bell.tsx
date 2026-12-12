@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Bell, CheckCheck, AlertTriangle, FileText, CheckCircle2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useUser } from "@clerk/nextjs";
+import { useLanguage } from "@/providers/language-provider";
 
 interface NotificationItem {
   id: string;
@@ -27,11 +28,12 @@ interface NotificationItem {
 
 export function NotificationBell() {
   const { isSignedIn } = useUser();
+  const { t } = useLanguage();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isOpen, setIsOpen] = useState(false);
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     if (!isSignedIn) return;
     try {
       const res = await fetch("/api/v1/notifications?limit=10");
@@ -43,13 +45,13 @@ export function NotificationBell() {
     } catch (e) {
       console.debug("Failed to fetch notifications:", e);
     }
-  };
+  }, [isSignedIn]);
 
   useEffect(() => {
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 15000); // Polling every 15s
     return () => clearInterval(interval);
-  }, [isSignedIn]);
+  }, [fetchNotifications]);
 
   const markAsRead = async (id: string) => {
     try {
@@ -78,24 +80,31 @@ export function NotificationBell() {
   return (
     <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative text-muted-foreground hover:text-foreground">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative text-muted-foreground hover:text-foreground"
+          aria-label={t("notifications.title")}
+        >
           <Bell className="h-4 w-4" />
           {unreadCount > 0 && (
             <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white shadow-sm ring-2 ring-background animate-pulse">
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
-          <span className="sr-only">Notifications</span>
+          <span className="sr-only">{t("notifications.title")}</span>
         </Button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="w-80 sm:w-96 p-2 shadow-lg border-border">
         <div className="flex items-center justify-between px-2 py-1.5">
           <div className="flex items-center gap-1.5">
-            <DropdownMenuLabel className="p-0 font-semibold text-sm">Notifications</DropdownMenuLabel>
+            <DropdownMenuLabel className="p-0 font-semibold text-sm">
+              {t("notifications.title")}
+            </DropdownMenuLabel>
             {unreadCount > 0 && (
               <Badge variant="secondary" className="text-[10px] h-4 px-1.5 bg-red-500/10 text-red-600 dark:text-red-400">
-                {unreadCount} new
+                {t("notifications.unreadCount", { count: unreadCount })}
               </Badge>
             )}
           </div>
@@ -107,7 +116,7 @@ export function NotificationBell() {
               className="h-7 text-xs text-muted-foreground hover:text-foreground gap-1 px-2 cursor-pointer"
             >
               <CheckCheck className="h-3.5 w-3.5" />
-              Mark all read
+              {t("notifications.markAllRead")}
             </Button>
           )}
         </div>
@@ -117,7 +126,7 @@ export function NotificationBell() {
         <div className="max-h-72 overflow-y-auto space-y-1 py-1">
           {notifications.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground">
-              No recent notifications
+              {t("notifications.emptyTitle")}
             </div>
           ) : (
             notifications.map((item) => {

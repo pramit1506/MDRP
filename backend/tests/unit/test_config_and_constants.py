@@ -7,7 +7,7 @@ def test_config_loads_defaults():
     # Test that config provides basic default paths
     assert Config.BASE_DIR is not None
     assert "models" in Config.MODELS_DIR
-    assert Config.MAX_CONTENT_LENGTH == 8 * 1024 * 1024
+    assert Config.MAX_CONTENT_LENGTH == 11 * 1024 * 1024
     
 def test_constants_definitions():
     # Test that essential constants exist and have correct formats

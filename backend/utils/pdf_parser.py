@@ -1,6 +1,7 @@
 import re
 import json
-import logging
+import os
+import requests
 from collections import defaultdict
 from backend.app.constants import FIELD_BOUNDS, _GEMINI_PROMPT
 from backend.utils.logger import get_logger
@@ -69,11 +70,11 @@ def extract_with_gemini(raw_text: str, api_key: str) -> dict | None:
     try:
         from google import genai as google_genai
 
-        client  = google_genai.Client(api_key=api_key)
+        client  = google_genai.Client(api_key=api_key, http_options={"timeout": 20000})
         prompt  = _GEMINI_PROMPT + raw_text
 
         response = client.models.generate_content(
-            model="gemini-3-flash-preview",
+            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite"),
             contents=prompt,
         )
 
@@ -93,8 +94,29 @@ def extract_with_gemini(raw_text: str, api_key: str) -> dict | None:
         return {k: v for k, v in parsed.items() if v is not None}
 
     except Exception:
-        logger.exception("Gemini extraction failed; falling back to regex.")
+        logger.warning("Gemini extraction unavailable")
         return None
+
+def extract_with_openrouter(text, key):
+    return free_completion(_GEMINI_PROMPT + text, key)
+
+
+def free_completion(prompt, key):
+    try:
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}"},
+            json={"model": "openrouter/free", "max_tokens": 2000,
+                  "messages": [{"role": "user", "content": prompt}]},
+            timeout=(4, 20), allow_redirects=False,
+        )
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        return json.loads(re.sub(r"```(?:json)?", "", content).strip())
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+        logger.warning("Free fallback extraction unavailable")
+        return {}
+
 
 def extract_with_regex(text: str) -> dict:
     extracted = {}

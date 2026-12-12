@@ -19,15 +19,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-
-const navItems = [
-  { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-  { href: "/predictions/new", icon: PlusCircle, label: "New Prediction" },
-  { href: "/history", icon: History, label: "History" },
-  { href: "/upload", icon: Upload, label: "Upload PDF" },
-  { href: "/profile", icon: User, label: "Profile" },
-  { href: "/settings", icon: Settings, label: "Settings" },
-];
+import { useLanguage } from "@/providers/language-provider";
 
 interface SidebarProps {
   className?: string;
@@ -37,7 +29,17 @@ export function Sidebar({ className }: SidebarProps) {
   const pathname = usePathname();
   const { user } = useUser();
   const { signOut } = useClerk();
+  const { t } = useLanguage();
   const [collapsed, setCollapsed] = useState(false);
+
+  const navItems = [
+    { href: "/dashboard", icon: LayoutDashboard, label: t("nav.dashboard") },
+    { href: "/predictions/new", icon: PlusCircle, label: t("nav.newPrediction") },
+    { href: "/history", icon: History, label: t("nav.history") },
+    { href: "/upload", icon: Upload, label: t("nav.uploadPdf") },
+    { href: "/profile", icon: User, label: t("nav.profile") },
+    { href: "/settings", icon: Settings, label: t("nav.settings") },
+  ];
 
   return (
     <motion.aside
@@ -167,7 +169,8 @@ export function Sidebar({ className }: SidebarProps) {
             "text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors",
             collapsed && "justify-center"
           )}
-          title={collapsed ? "Sign out" : undefined}
+          title={collapsed ? t("nav.signOut") : undefined}
+          aria-label={t("nav.signOut")}
         >
           <LogOut className="h-5 w-5 shrink-0" />
           <AnimatePresence>
@@ -177,7 +180,7 @@ export function Sidebar({ className }: SidebarProps) {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
               >
-                Sign Out
+                {t("nav.signOut")}
               </motion.span>
             )}
           </AnimatePresence>
@@ -187,6 +190,8 @@ export function Sidebar({ className }: SidebarProps) {
         <button
           onClick={() => setCollapsed(!collapsed)}
           className="flex items-center justify-center w-full rounded-xl p-2 text-muted-foreground hover:bg-muted transition-colors"
+          title={collapsed ? t("nav.expandMenu") : t("nav.collapseMenu")}
+          aria-label={collapsed ? t("nav.expandMenu") : t("nav.collapseMenu")}
         >
           {collapsed ? (
             <ChevronRight className="h-4 w-4" />

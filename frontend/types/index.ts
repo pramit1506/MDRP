@@ -113,7 +113,7 @@ export interface AISuggestionsResult {
   lifestyle_suggestions: LifestyleSuggestion[];
   top_priority: string;
   disclaimer: string;
-  generated_by?: "gemini_ai" | "clinical_rules";
+  generated_by?: "gemini_ai" | "openrouter" | "clinical_rules";
 }
 
 export interface PredictionResponse {
@@ -200,7 +200,7 @@ export interface PdfParseResponse {
   extracted: ParsedPdfFields;
   count: number;
   all_fields: string[];
-  method: "gemini_ai" | "regex";
+  method: "gemini_ai" | "openrouter" | "regex";
   report_id?: string | null;
 }
 

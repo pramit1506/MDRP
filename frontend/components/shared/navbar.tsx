@@ -5,29 +5,32 @@ import { usePathname } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { Moon, Sun, Activity } from "lucide-react";
 import { useTheme } from "@/providers/theme-provider";
+import { useLanguage } from "@/providers/language-provider";
 import { Button } from "@/components/ui/button";
 import { useHealthCheck } from "@/hooks/use-health";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/shared/notification-bell";
+import { LanguageToggle } from "@/components/shared/language-toggle";
 
 function Breadcrumbs() {
   const pathname = usePathname();
+  const { t } = useLanguage();
   const segments = pathname.split("/").filter(Boolean);
 
   const labelMap: Record<string, string> = {
-    dashboard: "Dashboard",
-    predictions: "Predictions",
-    new: "New Prediction",
-    history: "History",
-    upload: "Upload PDF",
-    profile: "Profile",
-    settings: "Settings",
+    dashboard: t("nav.dashboard"),
+    predictions: t("nav.predictions"),
+    new: t("nav.newPrediction"),
+    history: t("nav.history"),
+    upload: t("nav.uploadPdf"),
+    profile: t("nav.profile"),
+    settings: t("nav.settings"),
   };
 
   if (segments.length === 0) return null;
 
   return (
-    <nav className="flex items-center gap-1.5 text-sm">
+    <nav className="flex items-center gap-1.5 text-sm" aria-label="Breadcrumb">
       {segments.map((seg, idx) => {
         const isLast = idx === segments.length - 1;
         const label = labelMap[seg] || seg.charAt(0).toUpperCase() + seg.slice(1);
@@ -46,6 +49,7 @@ function Breadcrumbs() {
 
 function ApiStatus() {
   const { data, isError } = useHealthCheck();
+  const { t } = useLanguage();
   const isHealthy = data?.status === "healthy" && data?.models_loaded;
 
   return (
@@ -61,7 +65,7 @@ function ApiStatus() {
         )}
       />
       <span className="text-muted-foreground hidden sm:block">
-        {isError ? "API Offline" : isHealthy ? "API Online" : "Connecting..."}
+        {isError ? t("nav.apiOffline") : isHealthy ? t("nav.apiOnline") : t("nav.apiConnecting")}
       </span>
     </div>
   );
@@ -70,6 +74,7 @@ function ApiStatus() {
 export function Navbar() {
   const { user } = useUser();
   const { mounted, resolvedTheme, setTheme } = useTheme();
+  const { t } = useLanguage();
   const isDark = resolvedTheme === "dark";
 
   return (
@@ -87,11 +92,14 @@ export function Navbar() {
         <Breadcrumbs />
       </div>
 
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto flex items-center gap-2.5 sm:gap-3">
         <ApiStatus />
 
         {/* Notifications */}
         <NotificationBell />
+
+        {/* Language Toggle */}
+        <LanguageToggle />
 
         {/* Theme Toggle */}
         <Button
@@ -99,7 +107,7 @@ export function Navbar() {
           size="icon"
           onClick={() => setTheme(isDark ? "light" : "dark")}
           className="text-muted-foreground"
-          aria-label="Toggle theme"
+          aria-label={t("nav.toggleTheme")}
         >
           {!mounted ? (
             <span className="h-4 w-4" aria-hidden="true" />
