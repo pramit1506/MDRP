@@ -8,12 +8,14 @@ def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not getattr(g, 'user', None) or not g.user.is_authenticated:
-            logger.warning("Authorization Failure: Unauthenticated request to protected endpoint")
+            code = getattr(g, "auth_error", "token_invalid")
+            logger.warning("Authentication rejected: %s", code)
             return jsonify({
                 "success": False,
                 "error": {
                     "type": "AuthenticationError",
-                    "message": "Missing or invalid authentication token"
+                    "code": code,
+                    "message": f"Sign-in could not be verified ({code})."
                 }
             }), 401
         return f(*args, **kwargs)

@@ -1,32 +1,37 @@
 import { createAuthedApi } from "@/lib/api";
+import { isAxiosError } from "axios";
 import type { PdfParseResponse } from "@/types";
 
 // ─── Upload Service ───────────────────────────────────────────────────────────
 
 export async function parsePdf(
-  token: string,
+  getToken: (options?: { skipCache: boolean }) => Promise<string | null>,
   file: File,
   onProgress?: (percent: number) => void
 ): Promise<PdfParseResponse> {
-  const api = createAuthedApi(token);
+  async function send() {
+    const token = await getToken({ skipCache: true });
+    if (!token) throw new Error("Session unavailable. Sign in again.");
+    const formData = new FormData();
+    formData.append("file", file);
+    const { data } = await createAuthedApi(token).post<PdfParseResponse>(
+      "/api/v1/parse-pdf", formData, {
+        onUploadProgress: ({ loaded, total }) => {
+          if (total) onProgress?.(Math.round((loaded * 100) / total));
+        },
+      }
+    );
+    return data;
+  }
 
-  const formData = new FormData();
-  formData.append("file", file);
-
-  const { data } = await api.post<PdfParseResponse>(
-    "/api/v1/parse-pdf",
-    formData,
-    {
-      timeout: 120000,
-      onUploadProgress: (evt) => {
-        if (evt.total && onProgress) {
-          onProgress(Math.round((evt.loaded * 100) / evt.total));
-        }
-      },
-    }
-  );
-
-  return data;
+  try {
+    return await send();
+  } catch (error) {
+    // Render can wake up after the original Clerk token has expired.
+    if (!isAxiosError(error) || error.response?.status !== 401 ||
+        error.response.data?.error?.code !== "token_expired") throw error;
+    return send();
+  }
 }
 
 export const MAX_PDF_SIZE_MB = 10;

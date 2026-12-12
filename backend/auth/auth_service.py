@@ -1,4 +1,5 @@
 import jwt
+from time import monotonic
 import requests
 from jwt.algorithms import RSAAlgorithm
 from flask import current_app
@@ -8,12 +9,28 @@ from backend.auth.user_context import CurrentUser
 
 logger = get_logger("auth_service")
 
+class AuthFailure(ValueError):
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
 class ClerkAuthService:
+    @staticmethod
+    def expected_issuer():
+        issuer = current_app.config["CLERK_JWT_ISSUER"].strip().rstrip("/")
+        host = current_app.config["CLERK_FRONTEND_API"].strip().rstrip("/").removeprefix("https://")
+        if issuer == f"https://{host}/.well-known/jwks.json":
+            return f"https://{host}"
+        return issuer
+
     _jwks_cache = None
+    _fetched_at = 0
+    _source = None
 
     @classmethod
     def get_jwks(cls):
-        if cls._jwks_cache is None:
+        source = current_app.config.get("CLERK_FRONTEND_API")
+        if cls._jwks_cache is None or cls._source != source or monotonic() - cls._fetched_at > 300:
             clerk_frontend = current_app.config.get("CLERK_FRONTEND_API", "").strip().strip("/")
             if not clerk_frontend:
                 raise ValueError("CLERK_FRONTEND_API is not configured")
@@ -30,6 +47,8 @@ class ClerkAuthService:
                 response = requests.get(jwks_url, timeout=10)
                 response.raise_for_status()
                 cls._jwks_cache = response.json()
+                cls._fetched_at = monotonic()
+                cls._source = source
             except Exception as e:
                 logger.error(f"Failed to fetch JWKS: {e}")
                 raise
@@ -44,29 +63,24 @@ class ClerkAuthService:
     @classmethod
     def verify_token(cls, token: str) -> CurrentUser:
         try:
-            jwks = cls.get_jwks()
-            public_keys = {}
-            for jwk in jwks['keys']:
-                kid = jwk['kid']
-                public_keys[kid] = RSAAlgorithm.from_jwk(jwk)
-
             kid = jwt.get_unverified_header(token)['kid']
-            key = public_keys.get(kid)
-
-            if not key:
-                raise ValueError("Public key not found in JWKS")
+            jwks = cls.get_jwks()
+            jwk = next((k for k in jwks["keys"] if k.get("kid") == kid), None)
+            if not jwk:
+                raise AuthFailure("signing_key_unknown")
+            key = RSAAlgorithm.from_jwk(jwk)
 
             payload = jwt.decode(
                 token,
                 key=key,
                 algorithms=['RS256'],
-                issuer=current_app.config["CLERK_JWT_ISSUER"],
+                issuer=cls.expected_issuer(),
                 options={"require": ["exp", "sub", "sid", "iss"]}
             )
 
             origin = current_app.config.get("FRONTEND_URL")
-            if origin and payload.get("azp") != origin:
-                raise ValueError("Unexpected application origin")
+            if origin and payload.get("azp") != origin.strip().rstrip("/"):
+                raise AuthFailure("origin_mismatch")
             user_id = payload.get("sub")
             session_id = payload.get("sid", "")
             roles = payload.get("roles", [])
@@ -79,9 +93,14 @@ class ClerkAuthService:
                 metadata=metadata
             )
 
-        except jwt.ExpiredSignatureError:
-            logger.warning("Authentication Failure: Token expired")
-            raise ValueError("Token has expired")
+        except AuthFailure:
+            raise
+        except jwt.ExpiredSignatureError as e:
+            raise AuthFailure("token_expired") from e
+        except jwt.InvalidIssuerError as e:
+            raise AuthFailure("issuer_mismatch") from e
+        except requests.RequestException as e:
+            raise AuthFailure("signing_keys_unavailable") from e
         except jwt.InvalidTokenError as e:
             logger.warning(f"Authentication Failure: Invalid token ({str(e)})")
             raise ValueError(f"Invalid token: {str(e)}")

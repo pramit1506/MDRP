@@ -621,8 +621,7 @@ export function PredictionForm({ prefillData }: PredictionFormProps) {
 
     setIsUploadingPdf(true);
     try {
-      const token = await getToken();
-      const res = await parsePdf(token || "", file);
+      const res = await parsePdf(getToken, file);
       if (res.success && res.extracted) {
         const mapped = mapPdfPrefill(res.extracted);
         form.reset({ ...form.getValues(), ...mapped });

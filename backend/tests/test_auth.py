@@ -1,8 +1,39 @@
 import pytest
+import time
+import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
 import json
 from unittest.mock import patch
 from flask import g
 from backend.auth.user_context import CurrentUser
+
+
+@pytest.mark.parametrize("suffix", ["", "/", "/.well-known/jwks.json"])
+def test_upload_authentication(client, monkeypatch, suffix):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
+    jwk["kid"] = "demo"
+    monkeypatch.setattr("backend.auth.auth_service.ClerkAuthService.get_jwks",
+                        lambda: {"keys": [jwk]})
+    client.application.config.update(FRONTEND_URL="https://demo.example",
+                                     CLERK_FRONTEND_API="issuer.example",
+                                     CLERK_JWT_ISSUER="https://issuer.example" + suffix)
+    claims = dict(sub="demo", sid="session", azp="https://demo.example",
+                  iss="https://issuer.example", exp=int(time.time()) + 60)
+    for changes, expected in [
+        ({"exp": 1}, "token_expired"),
+        ({"iss": "https://other.example"}, "issuer_mismatch"),
+        ({"azp": "https://other.example"}, "origin_mismatch"),
+        ({}, None),
+    ]:
+        token = jwt.encode({**claims, **changes}, key, algorithm="RS256", headers={"kid": "demo"})
+        response = client.post("/api/v1/parse-pdf", headers={"Authorization": f"Bearer {token}"})
+        if expected:
+            assert response.status_code == 401
+            assert response.json["error"]["code"] == expected
+        else:
+            assert response.status_code == 400  # Auth passed; no file attached.
+            assert response.json["error"]["type"] == "PDFParsingError"
 
 @pytest.fixture
 def auth_headers():

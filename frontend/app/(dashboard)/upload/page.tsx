@@ -64,17 +64,14 @@ export default function UploadPage() {
     setError(null);
 
     try {
-      const token = await getToken();
-      if (!token) throw new Error("Not authenticated");
-
-      const data = await parsePdf(token, file, setProgress);
+      const data = await parsePdf(getToken, file, setProgress);
       setResult(data);
       setUploadState("success");
       toast.success(t("upload.fieldsExtracted", { count: data.count }));
     } catch (err: unknown) {
       const message =
         (err as { response?: { data?: { error?: { message?: string } } } })
-          ?.response?.data?.error?.message || "Failed to parse PDF";
+          ?.response?.data?.error?.message || (err instanceof Error ? err.message : "Failed to parse PDF");
       setError(message);
       setUploadState("error");
       toast.error(message);
