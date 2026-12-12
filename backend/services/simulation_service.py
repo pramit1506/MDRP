@@ -1,5 +1,5 @@
 from typing import Dict, Any, Optional
-from predict import predict_all
+from backend.services.prediction_service import prediction_service
 from backend.utils.logger import get_logger
 
 logger = get_logger("simulation_service")
@@ -21,6 +21,9 @@ class SimulationService:
             if val is not None:
                 simulated_inputs[key] = val
 
+        if modifications.get("systolic_bp") is not None:
+            simulated_inputs["trestbps"] = modifications["systolic_bp"]
+
         # 2. Recalculate BMI if height and modified weight are provided
         height = simulated_inputs.get("height_cm") or simulated_inputs.get("height")
         weight = simulated_inputs.get("weight_kg") or simulated_inputs.get("weight")
@@ -32,8 +35,8 @@ class SimulationService:
                 logger.debug(f"BMI recalculation skipped: {e}")
 
         # 3. Obtain Baseline Results if not provided
-        if not base_results or "heart" not in base_results:
-            base_pred = predict_all(base_inputs)
+        if not base_results or not ("heart" in base_results or "heart_risk" in base_results):
+            base_pred = prediction_service.predict_all(base_inputs, scores_only=True)
             base_heart = float(base_pred.get("heart", 0))
             base_diabetes = float(base_pred.get("diabetes", 0))
             base_kidney = float(base_pred.get("kidney", 0))
@@ -45,7 +48,7 @@ class SimulationService:
         base_composite = round(base_heart * 0.4 + base_diabetes * 0.35 + base_kidney * 0.25, 2)
 
         # 4. Compute Simulated Risk Results
-        sim_pred = predict_all(simulated_inputs)
+        sim_pred = prediction_service.predict_all(simulated_inputs, scores_only=True)
         sim_heart = float(sim_pred.get("heart", 0))
         sim_diabetes = float(sim_pred.get("diabetes", 0))
         sim_kidney = float(sim_pred.get("kidney", 0))

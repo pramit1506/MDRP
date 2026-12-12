@@ -1,4 +1,7 @@
 "use client";
+import { useAuth } from "@clerk/nextjs";
+import { toast } from "sonner";
+import { createAuthedApi } from "@/lib/api";
 
 import React, { useState } from "react";
 import Link from "next/link";
@@ -484,6 +487,7 @@ export function PredictionResultView({
   const explainability = (result as PredictionResponse).explainability;
 
   const [isDownloading, setIsDownloading] = useState(false);
+  const { getToken } = useAuth();
   const predictionId = (result as { id?: string; prediction_id?: string }).id || (result as { id?: string; prediction_id?: string }).prediction_id;
 
   const handleDownloadPDF = async () => {
@@ -493,9 +497,12 @@ export function PredictionResultView({
     }
     try {
       setIsDownloading(true);
-      const res = await fetch(`/api/v1/history/${predictionId}/export-pdf`);
-      if (!res.ok) throw new Error("Failed to export PDF");
-      const blob = await res.blob();
+      const token = await getToken({ skipCache: true });
+      if (!token) throw new Error("Missing session");
+      const { data: blob } = await createAuthedApi(token).get<Blob>(
+        `/api/v1/history/${predictionId}/export-pdf`, { responseType: "blob" }
+      );
+      if (blob.type !== "application/pdf") throw new Error("Unexpected export format");
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -504,9 +511,8 @@ export function PredictionResultView({
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-    } catch (e) {
-      console.error("PDF export failed, falling back to print dialog:", e);
-      window.print();
+    } catch {
+      toast.error("Could not download the report. Check your session and try again.");
     } finally {
       setIsDownloading(false);
     }

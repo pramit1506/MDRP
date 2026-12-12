@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useTransition, useCallback } from "react";
+import { useAuth } from "@clerk/nextjs";
+import { useQuery } from "@tanstack/react-query";
+import { createAuthedApi } from "@/lib/api";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Sliders,
   TrendingDown,
@@ -33,7 +36,7 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
   const bInputs = baselineInputs as Record<string, number | undefined>;
   const baseWeight = Number(bInputs?.weight_kg || bInputs?.weight || 75);
   const baseHeight = Number(bInputs?.height_cm || bInputs?.height || 170);
-  const baseSystolic = Number(bInputs?.systolic_bp || 125);
+  const baseSystolic = Number(bInputs?.systolic_bp || bInputs?.trestbps || 125);
   const baseGlucose = Number(bInputs?.glucose || 100);
   const baseHba1c = Number(bInputs?.hba1c || 5.6);
   const baseChol = Number(bInputs?.chol || 190);
@@ -48,8 +51,7 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
   const [ldl, setLdl] = useState<number>(baseLdl);
 
   // Simulation response state
-  const [simResult, setSimResult] = useState<SimulationResponse | null>(null);
-  const [, startTransition] = useTransition();
+  const { getToken, sessionId } = useAuth();
   const [activePreset, setActivePreset] = useState<string | null>(null);
 
   // Calculate live BMI
@@ -62,46 +64,34 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
       ? Number((baseWeight / ((baseHeight / 100) * (baseHeight / 100))).toFixed(1))
       : 24.5;
 
-  // Run simulation API
-  const runSimulation = useCallback(async () => {
-    try {
-      const modifications: Record<string, number> = {
-        weight_kg: weightKg,
-        systolic_bp: systolicBp,
-        glucose: glucose,
-        hba1c: hba1c,
-        chol: chol,
-        ldl: ldl,
-      };
-
-      const res = await fetch("/api/v1/simulate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          base_inputs: baselineInputs,
-          modifications,
-          base_results: baselineResults,
-        }),
-      });
-
-      if (res.ok) {
-        const data: SimulationResponse = await res.json();
-        setSimResult(data);
-      }
-    } catch (err) {
-      console.debug("Simulation call failed:", err);
-    }
-  }, [baselineInputs, baselineResults, weightKg, systolicBp, glucose, hba1c, chol, ldl]);
-
-  // Debounced effect when slider values change
+  const values = useMemo(() => ({
+    weight_kg: weightKg, systolic_bp: systolicBp, glucose, hba1c, chol, ldl,
+    ...(weightKg !== baseWeight ? { bmi: currentBmi } : {}),
+  }), [weightKg, baseWeight, currentBmi, systolicBp, glucose, hba1c, chol, ldl]);
+  const [modifications, setModifications] = useState(values);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      startTransition(() => {
-        runSimulation();
-      });
-    }, 150);
+    const timer = setTimeout(() => setModifications(values), 350);
     return () => clearTimeout(timer);
-  }, [runSimulation]);
+  }, [values]);
+
+  const { data: simResult, isError, refetch, isFetching } = useQuery({
+    queryKey: ["simulation", sessionId, baselineInputs, baselineResults, modifications],
+    enabled: !!sessionId && values === modifications,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      const token = await getToken();
+      if (!token) throw new Error("Sign in again");
+      const { data } = await createAuthedApi(token).post<SimulationResponse>(
+        "/api/v1/simulate",
+        { base_inputs: baselineInputs, modifications, base_results: baselineResults },
+        { signal }
+      );
+      if (!Number.isFinite(data?.simulated?.composite)) throw new Error("Invalid simulation");
+      return data;
+    },
+  });
 
   // Preset Handlers
   const applyPreset = (presetKey: string) => {
@@ -232,7 +222,16 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
           </div>
         </div>
 
-        {/* Live Simulation Projection Header */}
+        {values !== modifications || isFetching ? (
+          <p role="status">{isHi ? "गणना जारी है…" : "Calculating simulation…"}</p>
+        ) : isError || !simResult ? (
+          <div role="alert">
+            {isHi ? "गणना उपलब्ध नहीं है।" : "Simulation unavailable."}{" "}
+            <button type="button" className="underline" onClick={() => refetch()}>
+              {isHi ? "फिर प्रयास करें" : "Retry"}
+            </button>
+          </div>
+        ) : (
         <div className="p-4 sm:p-5 rounded-xl bg-card border border-emerald-500/30 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -353,6 +352,7 @@ export function WhatIfSimulator({ baselineInputs, baselineResults }: WhatIfSimul
           )}
         </div>
 
+        )}
         {/* Interactive Sliders Grid */}
         <div className="space-y-3">
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">

@@ -21,6 +21,7 @@ def validate_patient_data(data: dict) -> dict:
         try:
             height_val = float(height_cm)
             _check_bounds("height_cm", height_val)
+            cleaned["height_cm"] = height_val
         except ValueError:
             raise ValidationError("height_cm", "Height must be a numeric value.")
             
@@ -28,6 +29,7 @@ def validate_patient_data(data: dict) -> dict:
         try:
             weight_val = float(weight_kg)
             _check_bounds("weight_kg", weight_val)
+            cleaned["weight_kg"] = weight_val
         except ValueError:
             raise ValidationError("weight_kg", "Weight must be a numeric value.")
             

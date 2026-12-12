@@ -11,7 +11,7 @@ class PredictionService:
     def __init__(self):
         self.logger = get_logger("PredictionService")
 
-    def predict_all(self, patient_data: dict) -> dict:
+    def predict_all(self, patient_data: dict, *, scores_only=False) -> dict:
         self.logger.info("Prediction request received in PredictionService")
         start_time = time.time()
         
@@ -26,6 +26,8 @@ class PredictionService:
         diabetes_risk = self._combine_scores(diabetes_ml, clinical["diabetes_clinical"])
         kidney_risk = self._combine_scores(kidney_ml, clinical["kidney_clinical"])
         
+        if scores_only:
+            return {"heart": heart_risk, "diabetes": diabetes_risk, "kidney": kidney_risk}
         health_condition = self._classify_health_condition(full_input)
         
         # Explainability
